@@ -518,16 +518,26 @@ impl Store {
             self.save_version(&format!("asd: {n} events"))?;
             self.set_meta("versioned_events", n)?;
         }
-        let last = u64::try_from(self.meta("reclaimed_size")?).unwrap_or(0);
-        if self.size() <= limit.max(last.saturating_mul(4)) {
+        let due = || -> Result<bool> {
+            let last = u64::try_from(self.meta("reclaimed_size")?).unwrap_or(0);
+            Ok(self.size() > limit.max(last.saturating_mul(4)))
+        };
+        if !due()? {
             return Ok(false);
         }
-        self.reclaim()?;
-        self.set_meta(
-            "reclaimed_size",
-            i64::try_from(self.size()).unwrap_or(i64::MAX),
-        )?;
-        Ok(true)
+        // Many agents can notice at once. The first one through does the work, and the rest see
+        // that it is done.
+        self.work.exclusive(|| {
+            if !due()? {
+                return Ok(false);
+            }
+            self.work.reclaim()?;
+            self.set_meta(
+                "reclaimed_size",
+                i64::try_from(self.size()).unwrap_or(i64::MAX),
+            )?;
+            Ok(true)
+        })
     }
     /// Number of events of a type.
     pub fn count_events(&self, kind: &str) -> Result<i64> {

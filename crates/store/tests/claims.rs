@@ -106,6 +106,8 @@ fn space_is_reclaimed_safely_while_agents_work() {
         assert!(s.reclaim().is_ok());
         s.save_version("test").unwrap();
         rounds += 1;
+        // Far more often than real use, but not so often that it is the only thing running.
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
     for mut k in kids {
         assert!(k.wait().unwrap().success());
@@ -247,4 +249,28 @@ fn work_claimed_on_another_machine_is_left_alone() {
     let s = Store::open(d.path()).unwrap();
     assert!(s.ready(1_000_000).unwrap().is_empty());
     assert_eq!(ids(&s.claimed_elsewhere().unwrap()), [t.as_str()]);
+}
+
+#[cfg(feature = "doltlite")]
+#[test]
+fn one_agent_reclaims_space_for_all() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store::open(d.path()).unwrap();
+    let t = seed(&s, 1).remove(0);
+    for n in 0..200 {
+        s.note(&t, &format!("{n} {}", "x".repeat(2000)), n, "a")
+            .unwrap();
+    }
+    let before = s.size();
+    let did: usize = std::thread::scope(|scope| {
+        let all: Vec<_> = (0..8)
+            .map(|_| scope.spawn(|| Store::open(d.path()).unwrap().maintain(before / 2).unwrap()))
+            .collect();
+        all.into_iter()
+            .map(|t| usize::from(t.join().unwrap()))
+            .sum()
+    });
+    assert_eq!(did, 1);
+    assert!(s.size() < before / 2, "{} to {}", before, s.size());
+    assert_eq!(s.count_events("note").unwrap(), 200);
 }

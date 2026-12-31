@@ -151,7 +151,7 @@ DoltLite is the default store, and all SQL stays within what plain SQLite also a
 
 ### What was tested
 
-A throwaway program tested `doltlite` 0.51.21 on arm64 Linux. The other three targets are first tested in phase 1.
+A throwaway program tested `doltlite` 0.51.21 on arm64 Linux. The phase 1 test suite has since passed on all four targets.
 
 | Test | Result |
 | --- | --- |
@@ -199,9 +199,9 @@ A claim is a lease with a random token, 15 minutes by default. Updating or closi
 
 ### Sync
 
-`asd sync` fetches, merges and pushes. Events have random IDs, so both sides’ events are kept. If two clones changed the same field, sync stops with exit code 5 and shows both values. It never picks a winner silently.
+`asd sync` fetches, merges and pushes. Events have random IDs, so both sides’ events are kept. Items merge field by field. If two clones changed the same field, sync stops with exit code 5 and shows both values. It never picks a winner silently, except that updated times take the later one. A merge that would break the plan, such as a dependency cycle, changes nothing.
 
-Claims are exclusive on one machine. Before phase 5, two machines should work on different missions.
+Claims are exclusive on one machine. Once synced, work claimed on one machine is not offered on another, but two machines can still claim the same item before they sync. Before phase 5, they should work on different missions.
 
 ### DuckDB
 
@@ -235,6 +235,8 @@ Commands are short, never prompt an agent, and never open an editor.
 | `asd setup pi` | Shows the Pi setup changes; `--write` applies them |
 | `asd doctor` | Finds and repairs problems |
 | `asd schema` | Describes every command as JSON |
+
+Smaller commands complete the set: `asd edit`, `list`, `dep add`, `resume`, `cancel`, `reopen`, and `check add`, `list` and `pass`. `check pass` is person only. Agents cannot edit, cancel or reopen an approved campaign, mission or goal.
 
 ### Example
 
@@ -489,6 +491,8 @@ The main threat is work data that makes an agent or `asd` run something harmful.
 
 **Known limit:** an agent with full shell access runs as the same operating-system user. It could imitate a person locally or edit the database. The terminal prompt deters mistakes, not a determined agent. Strong separation needs phase 5, where people sign in and agents hold agent-only tokens.
 
+**Known limit:** approval covers a check’s command, not the files that command runs. If a check runs `./test.sh`, an agent can still edit `test.sh`. Changes to tests need the same review as other code.
+
 ### Failures
 
 | Failure | Behaviour |
@@ -574,7 +578,7 @@ Each phase ends with something usable, and the next starts only when its exit te
 | Risk | Response |
 | --- | --- |
 | DoltLite is beta | SQLite build kept passing; JSONL export for recovery |
-| DoltLite’s static Linux build is proven in C on arm64, but not yet through Cargo or on x64 | First job in phase 1; use glibc builds or SQLite if it fails |
+| DoltLite’s static Linux builds could break with a new version | All four targets build and pass every test in CI; the version is pinned |
 | akb is at 0.1.0 and may change | Pinned tag, with all use behind `asd-knowledge` |
 | Pi’s extension API changes | Thin extension, tested against a pinned and the latest version |
 | Agents write weak checks to pass them | A person approves checks; escape ratio shows where it happens |
