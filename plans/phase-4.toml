@@ -1,0 +1,293 @@
+# Phase 4 of asd, tracked by asd.
+#
+#   asd init                               # once in each clone
+#   asd plan diff plans/phase-4.toml       # what would change, and every command to trust
+#   asd plan apply plans/phase-4.toml      # create or update the work, as drafts
+#   asd approve ID                         # a person, with the ID that apply prints
+#
+# This file says what is to be done, in what order, and how each goal is proved. How to do it is in
+# .internal/plans/2026-12-31-phase-4-measurement.md. Task numbers below are its numbers. Change this
+# file and apply it again; keep the plan name and the keys.
+#
+# Use an installed asd, not target/debug/asd: one check rebuilds that file with the SQLite engine, and
+# it then cannot open this project.
+#
+# Checks need Rust 1.95, a C compiler, git, Python 3, Node 22.18, Docker and `akb` on the PATH.
+
+asd = 1
+plan = "phase-4"
+
+[[campaigns]]
+key = "phase-4"
+title = "Phase 4: see whether delivery is on target"
+body = """
+A person can see whether delivery is on target and, if not, where; and agents work on what is late
+first.
+
+Done when metrics rebuilt from events match those exported to a real OpenTelemetry Collector.
+
+Rules for all of it (the plan's Global Constraints):
+- Every number is calculated from the event log. Nothing is counted in memory, and no total is stored.
+- Titles, bodies, notes, actor names and commands never leave the machine through metrics or spans.
+- Only a person sets a service level, at a terminal.
+- A command never waits for a collector.
+- asd-server listens on this machine only, and cannot change anything.
+
+Not included: changing anything in the browser, sign-in, access from other machines (phase 5), and
+service levels for running software (phase 6).
+"""
+
+# --------------------------------------------------------------------------------------------------
+# First pull request: Tasks 1 to 4
+# --------------------------------------------------------------------------------------------------
+
+[[campaigns.missions]]
+key = "metrics"
+title = "Every delivery metric, calculated from the log and exported"
+priority = 1
+body = """
+Tasks 1 to 4 of .internal/plans/2026-12-31-phase-4-measurement.md, in one pull request. Useful without
+the others. Work on the branch phase-4-metrics.
+"""
+
+[[campaigns.missions.goals]]
+key = "log"
+title = "The log records what the metrics need"
+body = "Task 1. First, because history cannot be filled in later."
+checks = [
+  { run = "cargo test -p asd-store --test log", timeout = "30m" },
+  { run = "cargo test -p asd --test usage", timeout = "30m" },
+  { run = "cargo test -p asd-store -p asd --no-default-features --features sqlite", timeout = "30m" },
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "log-fields"
+title = "Record kind, priority and severity when an item is made"
+body = """
+Task 1, steps 1 to 3. The created and imported events. Also let --caused-by take a goal or a mission,
+because an escaped bug is only known by its cause.
+Works when: events without the new fields still work.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "log-usage"
+title = "Record tokens and cost as numbers"
+blocked_by = ["log-fields"]
+body = """
+Task 1, steps 4 and 5. asd usage, its totals in asd show, and Pi sending it during the session.
+Works when: a Pi session that is killed loses at most one turn's tokens, and an odd model name is
+refused.
+"""
+
+[[campaigns.missions.goals]]
+key = "calculate"
+title = "The numbers match those worked out by hand"
+blocked_by = ["log"]
+body = "Task 2. A new crate, asd-telemetry, with no I/O and no clock."
+checks = [{ run = "cargo test -p asd-telemetry --test metrics", timeout = "30m" }]
+
+[[campaigns.missions.goals.tasks]]
+key = "calculate-metrics"
+title = "Calculate every metric from the log in one pass"
+body = """
+Task 2. The plan's table settles what each metric means. Put each rule in its help text.
+Works when: each has a test with a small log, the order of events makes no difference, and removing
+events never makes a counter larger.
+"""
+
+[[campaigns.missions.goals]]
+key = "show-metrics"
+title = "asd metrics prints them for people, OpenTelemetry and Prometheus"
+blocked_by = ["calculate"]
+body = "Task 3."
+checks = [
+  { run = "cargo test -p asd --test metrics", timeout = "30m" },
+  { run = "cargo run -q -p asd -- --version", timeout = "30m" },
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "show-command"
+title = "Add asd metrics in three formats, and asd --version"
+body = """
+Task 3. OTLP with opentelemetry-proto's types, and Prometheus text with OpenTelemetry's naming rules.
+Works when: a marker put in a title, body, note, actor and command appears in none of the formats.
+"""
+
+[[campaigns.missions.goals]]
+key = "export"
+title = "What a collector receives equals what the log says"
+blocked_by = ["show-metrics"]
+body = "Task 4. This is the phase's exit test."
+checks = [
+  { run = "scripts/telemetry-test.sh", timeout = "45m" }, # needs Docker
+  { run = "cargo test --workspace", timeout = "30m" },
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "export-send"
+title = "Send metrics and spans with asd metrics push"
+body = """
+Task 4. Settings are OpenTelemetry's own environment variables, never a file in the project. Spans are
+built from the log, with IDs that stay the same.
+Works when: pushing twice changes no total, a dead collector ends in time, and a header's token never
+appears in output.
+"""
+
+[[campaigns.missions.goals]]
+key = "metrics-merged"
+title = "The first pull request is merged"
+blocked_by = ["export"]
+checks = [{ ask = "Is the phase-4-metrics pull request merged, with every CI check green?" }]
+
+[[campaigns.missions.goals.tasks]]
+key = "metrics-pr"
+title = "Open the first pull request and get it green"
+body = "Describe what changed for users, what was tested and what is not covered. A person merges it."
+
+# --------------------------------------------------------------------------------------------------
+# Second pull request: Tasks 5 to 7
+# --------------------------------------------------------------------------------------------------
+
+[[campaigns.missions]]
+key = "levels"
+title = "Service levels that change what is worked on next"
+blocked_by = ["metrics"]
+body = """
+Tasks 5 to 7 of .internal/plans/2026-12-31-phase-4-measurement.md, in one pull request. Work on the
+branch phase-4-levels.
+"""
+
+[[campaigns.missions.goals]]
+key = "levels-work"
+title = "A person sets a level, and late work comes first"
+checks = [
+  { run = "cargo test -p asd-telemetry --test levels", timeout = "30m" },
+  { run = "cargo test -p asd --test levels", timeout = "30m" },
+  { run = "cargo test --release -p asd-ops --test perf -- --ignored", timeout = "45m" },
+  { run = "cargo test --workspace", timeout = "30m" },
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "levels-define"
+title = "Let a person define SLOs and SLAs"
+body = """
+Task 5. asd levels new, apply and remove. Definitions are events on slo/ID and sla/ID, so there is no
+new table, and the log says which version applied when.
+Works when: an agent is refused, and applying the same file twice changes nothing.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "levels-measure"
+title = "Work out error budgets and SLA clocks"
+blocked_by = ["levels-define"]
+body = """
+Task 6. asd slo and asd sla. With 40 bugs and a 90% target, 3 misses leave 25% of the budget.
+Works when: every clock rule in the plan has a test, with a bug that is paused, closed and reopened.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "levels-use"
+title = "Put late work first, and let a goal require a level"
+blocked_by = ["levels-measure"]
+body = """
+Task 7. ready, claim, status, prime, the Pi footer, and { metric = "ID" } in plan files.
+Works when: without any level, every command prints what it did before, and with them ready stays under
+150 ms on 10,000 items.
+"""
+
+[[campaigns.missions.goals]]
+key = "levels-merged"
+title = "The second pull request is merged"
+blocked_by = ["levels-work"]
+checks = [{ ask = "Is the phase-4-levels pull request merged, with every CI check green?" }]
+
+[[campaigns.missions.goals.tasks]]
+key = "levels-pr"
+title = "Open the second pull request and get it green"
+body = "Describe what changed for users, what was tested and what is not covered. A person merges it."
+
+# --------------------------------------------------------------------------------------------------
+# Third pull request: Tasks 8 to 11
+# --------------------------------------------------------------------------------------------------
+
+[[campaigns.missions]]
+key = "web"
+title = "A web view that says whether delivery is on target"
+blocked_by = ["levels"]
+body = """
+Tasks 8 to 11 of .internal/plans/2026-12-31-phase-4-measurement.md, in one pull request. Work on the
+branch phase-4-web.
+"""
+
+[[campaigns.missions.goals]]
+key = "server"
+title = "asd-server answers, and gives nothing away"
+body = "Task 8. Read-only, on this machine only."
+checks = [{ run = "cargo test -p asd-server", timeout = "30m" }]
+
+[[campaigns.missions.goals.tasks]]
+key = "server-api"
+title = "Serve the API, live updates and /metrics"
+body = """
+Task 8. Each point under Safety in the plan has a test: loopback only, the Host header, no CORS, no
+writes, the content policy, no claim tokens.
+Works when: 8 processes write 500 items beside it with no failed request.
+"""
+
+[[campaigns.missions.goals]]
+key = "pages"
+title = "The first screen says what is late"
+blocked_by = ["server"]
+body = "Task 9. Five pages in React and Mantine, built into asd-server."
+checks = [
+  # One check, because each step needs the one before it.
+  { run = "npm --prefix web run verify", timeout = "45m" },
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "pages-build"
+title = "Build the five pages, tested in a browser"
+body = """
+Task 9. The package script `verify` runs npm ci, the type check, the build and Playwright. Stored text
+is shown as plain text, because agents write it. Look at each page in light, in dark and on a phone.
+Works when: a title with HTML in it shows as those characters, and a bug filed from the command line
+appears without a reload.
+"""
+
+[[campaigns.missions.goals]]
+key = "ship"
+title = "Both programs are packaged, documented and proved here"
+blocked_by = ["pages"]
+body = "Tasks 10 and 11."
+checks = [
+  { run = "akb validate knowledge --aixf --linkml aixf --shacl" },
+  { run = "cargo test --workspace", timeout = "30m" },
+  { knowledge = "knowledge" },
+  { ask = "Does the first sentence of the web view, on this repository's own work, say the right thing?" },
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "ship-package"
+title = "Put asd-server in the archives and the Homebrew formula"
+body = """
+Task 10. The web view is built once and given to all four targets. install-test.py starts the server
+and reads three pages.
+Works when: the release rehearsal passes, and the archive grows by less than 12 MB.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "ship-docs"
+title = "Document phase 4 and set two service levels here"
+blocked_by = ["ship-package"]
+body = "Task 11. README, ARCHITECTURE, AGENTS.md, the spec, asd guide and knowledge/. Version 0.3.0."
+
+[[campaigns.missions.goals]]
+key = "web-merged"
+title = "The third pull request is merged"
+blocked_by = ["ship"]
+checks = [{ ask = "Is the phase-4-web pull request merged, with every CI check green?" }]
+
+[[campaigns.missions.goals.tasks]]
+key = "web-pr"
+title = "Open the third pull request and get it green"
+body = "Describe what changed for users, what was tested and what is not covered. A person merges it."
