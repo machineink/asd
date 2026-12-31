@@ -234,6 +234,7 @@ Commands are short, never prompt an agent, and never open an editor.
 | `asd mcp` | Starts the stdio MCP server; the web and HTTP server is the separate asd-server binary |
 | `asd setup pi` | Shows the Pi setup changes; `--write` applies them |
 | `asd doctor` | Finds and repairs problems |
+| `asd guide [TOPIC\|COMMAND]` | The manual, for agents and people: topics, and each command with flags, exit codes and examples. `asd prime` and usage errors point to it |
 | `asd schema` | Describes every command as JSON |
 
 Smaller commands complete the set: `asd edit`, `list`, `dep add`, `resume`, `cancel`, `reopen`, and `check add`, `list` and `pass`. `check pass` is person only. Agents cannot edit, cancel or reopen an approved campaign, mission or goal.

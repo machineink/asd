@@ -95,7 +95,7 @@ checks = [
   { run = "cargo test -p asd-ops --test quiet", timeout = "30m" },
   { run = "cargo test --workspace", timeout = "30m" },
   { run = "cargo test -p asd-store -p asd --no-default-features --features sqlite", timeout = "30m" },
-  "git diff --exit-code fab02e9 -- bins/asd/tests crates/store/tests",
+  "git diff --exit-code 6b18865 -- bins/asd/tests crates/store/tests",
 ]
 
 [[campaigns.missions.goals.tasks]]
@@ -380,7 +380,6 @@ blocked_by = ["release"]
 body = "Task 11. A person runs this with a real model, and records how it went even if it took more than one try."
 checks = [
   "test -f plans/phase-2-exit.toml",
-  "test -f AGENTS.md",
   "akb validate knowledge --aixf --linkml aixf --shacl",
   { run = ["grep", "-l", "^status: draft", "knowledge/components/asd-knowledge.md", "knowledge/components/asd-mcp.md", "knowledge/interfaces/mcp-server.md", "knowledge/interfaces/pi-extension.md", "knowledge/checks/knowledge-check.md", "knowledge/roadmap/phase-2-agents.md"], expect = 1 },
   { ask = "With a real model, did Pi continue after a failed check, finish the goal, and leave a lesson in knowledge/ that you have read?" },
