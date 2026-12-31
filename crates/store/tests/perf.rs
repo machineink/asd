@@ -21,9 +21,21 @@ fn ten_thousand_items() {
     let s = Store::open(d.path()).unwrap();
     let m = s.create(&item(Kind::Mission, None), 1, "a").unwrap();
     let g = s.create(&item(Kind::Goal, Some(&m.id)), 1, "a").unwrap();
-    for id in [&m.id, &g.id] {
-        s.act(id, Action::Approve, 1, "a", json!({})).unwrap();
-    }
+    s.add_check(
+        &g.id,
+        &serde_json::from_str(r#"{"argv":["true"]}"#).unwrap(),
+        true,
+        1,
+        "a",
+    )
+    .unwrap();
+    let h: Vec<String> = s
+        .checks(&g.id)
+        .unwrap()
+        .into_iter()
+        .map(|c| c.hash)
+        .collect();
+    s.approve_tree(&m.id, &h, 1, "human:t").unwrap();
     let t = Instant::now();
     for n in 0..9_998 {
         s.create(&item(Kind::Task, Some(&g.id)), 2 + n, "a")
@@ -50,7 +62,7 @@ fn ten_thousand_items() {
         let t = Instant::now();
         Store::open(d.path())
             .unwrap()
-            .finish(&i.id, &c.token, Action::Close, 20_001, "a", json!({}))
+            .finish(&i.id, &c.token, Action::Close, 20_001, "a", &json!({}))
             .unwrap();
         took[2].push(t.elapsed().as_millis());
     }

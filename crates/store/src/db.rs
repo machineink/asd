@@ -140,6 +140,8 @@ mod engine {
                 })
                 .collect()
         }
+        /// This engine keeps versions and can sync.
+        pub const CAN_SYNC: bool = true;
         /// Reclaim space from superseded chunks.
         pub fn reclaim(&self) -> Result<(), StoreError> {
             self.query("SELECT dolt_gc()", &[]).map(drop)
@@ -203,6 +205,8 @@ mod engine {
             }
             Ok(out)
         }
+        /// SQLite keeps no versions to sync.
+        pub const CAN_SYNC: bool = false;
         /// SQLite reuses free pages, so there is nothing to do.
         pub fn reclaim(&self) -> Result<(), StoreError> {
             Ok(())

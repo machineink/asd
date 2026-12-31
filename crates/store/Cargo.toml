@@ -19,12 +19,15 @@ doltlite = ["dep:doltlite"]
 sqlite = ["dep:rusqlite"]
 
 [dependencies]
+asd-check.workspace = true
 asd-core.workspace = true
 doltlite = { workspace = true, optional = true }
 getrandom.workspace = true
 rusqlite = { workspace = true, optional = true }
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
 tempfile.workspace = true

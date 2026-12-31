@@ -30,6 +30,9 @@ CREATE TABLE external_ref(item_id TEXT NOT NULL, system TEXT NOT NULL, key TEXT 
 pub const LOCAL: &[&str] = &["
 CREATE TABLE claim(item_id TEXT PRIMARY KEY, actor TEXT NOT NULL, token TEXT NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE check_approval(hash TEXT PRIMARY KEY, by TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE resolution(tbl TEXT NOT NULL, key TEXT NOT NULL, side TEXT NOT NULL, seen TEXT NOT NULL,
+  actor TEXT NOT NULL, PRIMARY KEY(tbl, key));
+CREATE TABLE meta(key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 "];
 
 /// Bring a database up to date, or refuse one from a newer asd.
@@ -43,4 +46,86 @@ pub fn migrate(db: &Db, steps: &[&str]) -> Result<(), StoreError> {
         if have < want { db.query("INSERT OR REPLACE INTO asd_schema(id, version) VALUES(1, ?)", &[want.into()])?; }
         Ok(())
     })
+}
+
+/// A shared table: its columns, and how many leading columns form its key.
+pub(crate) struct Table {
+    pub name: &'static str,
+    pub cols: &'static [&'static str],
+    pub key: usize,
+}
+
+/// Every shared table, in the order a restore needs. Used by sync, export and restore.
+pub(crate) const TABLES: &[Table] = &[
+    Table {
+        name: "item",
+        cols: &[
+            "id",
+            "kind",
+            "parent",
+            "title",
+            "body",
+            "state",
+            "priority",
+            "severity",
+            "owner",
+            "created_at",
+            "updated_at",
+            "closed_at",
+        ],
+        key: 1,
+    },
+    Table {
+        name: "dep",
+        cols: &["from_id", "to_id", "type"],
+        key: 3,
+    },
+    Table {
+        name: "event",
+        cols: &["id", "item_id", "at", "actor", "type", "data"],
+        key: 1,
+    },
+    Table {
+        name: "check_def",
+        cols: &["id", "goal_id", "kind", "spec", "required", "hash"],
+        key: 1,
+    },
+    Table {
+        name: "check_run",
+        cols: &[
+            "id",
+            "check_id",
+            "hash",
+            "head",
+            "dirty",
+            "outcome",
+            "exit_code",
+            "duration_ms",
+            "output_hash",
+            "actor",
+            "at",
+        ],
+        key: 1,
+    },
+    Table {
+        name: "external_ref",
+        cols: &["system", "key", "item_id"],
+        key: 2,
+    },
+];
+
+/// Refuse shared data written by a newer asd, for example after a merge.
+pub(crate) fn check_known(db: &Db) -> Result<(), StoreError> {
+    let want = WORK.len() as i64;
+    match db
+        .query("SELECT version FROM asd_schema WHERE id = 1", &[])?
+        .first()
+    {
+        Some(r) if r[0].int()? > want => Err(StoreError::NewerSchema {
+            have: r[0].int()?,
+            want,
+        }),
+        Some(_) => Ok(()),
+        None => Err(StoreError::Corrupt("this is not an asd project".into())),
+    }
 }

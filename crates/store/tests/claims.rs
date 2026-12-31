@@ -1,9 +1,11 @@
 //! Leases under real process concurrency. The test binary starts copies of itself as workers.
+mod common;
 use asd_core::{
     model::Kind,
     state::{Action, State},
 };
-use asd_store::{NewItem, Store, StoreError};
+use asd_store::{Store, StoreError};
+use common::*;
 use serde_json::json;
 use std::{
     process::Command,
@@ -16,40 +18,6 @@ fn now() -> i64 {
         .unwrap()
         .as_millis() as i64
 }
-fn item(kind: Kind, parent: Option<&str>, title: &str) -> NewItem {
-    NewItem {
-        kind,
-        parent: parent.map(Into::into),
-        title: title.into(),
-        body: String::new(),
-        priority: 2,
-        severity: None,
-        owner: None,
-    }
-}
-fn seed(s: &Store, tasks: usize) -> Vec<String> {
-    let m = s
-        .create(&item(Kind::Mission, None, "m"), 1, "human:test")
-        .unwrap();
-    let g = s
-        .create(&item(Kind::Goal, Some(&m.id), "g"), 1, "human:test")
-        .unwrap();
-    for id in [&m.id, &g.id] {
-        s.act(id, Action::Approve, 1, "human:test", json!({}))
-            .unwrap();
-    }
-    (0..tasks)
-        .map(|n| {
-            s.create(
-                &item(Kind::Task, Some(&g.id), &format!("t{n}")),
-                2 + n as i64,
-                "human:test",
-            )
-            .unwrap()
-            .id
-        })
-        .collect()
-}
 
 #[test]
 fn worker() {
@@ -61,7 +29,7 @@ fn worker() {
         format!("agent:{}", std::process::id()),
     );
     while let Some((i, c)) = s.claim(None, &me, now(), 60_000).unwrap() {
-        s.finish(&i.id, &c.token, Action::Close, now(), &me, json!({}))
+        s.finish(&i.id, &c.token, Action::Close, now(), &me, &json!({}))
             .unwrap();
     }
 }
@@ -107,38 +75,14 @@ fn an_expired_lease_is_taken_over_and_the_old_token_fails() {
     assert!(s.claim(None, "agent:b", 149, 50).unwrap().is_none());
     let (_, new) = s.claim(None, "agent:b", 150, 50).unwrap().unwrap();
     assert!(matches!(
-        s.finish(&t, &old.token, Action::Close, 160, "agent:a", json!({})),
+        s.finish(&t, &old.token, Action::Close, 160, "agent:a", &json!({})),
         Err(StoreError::ClaimLost(_))
     ));
     assert_eq!(
-        s.finish(&t, &new.token, Action::Close, 160, "agent:b", json!({}))
+        s.finish(&t, &new.token, Action::Close, 160, "agent:b", &json!({}))
             .unwrap()
             .state,
         State::Closed
-    );
-}
-
-#[test]
-fn rules_hold_at_the_store() {
-    let d = tempfile::tempdir().unwrap();
-    let s = Store::open(d.path()).unwrap();
-    let t = seed(&s, 2);
-    assert!(matches!(
-        s.create(&item(Kind::Task, None, "x"), 1, "a"),
-        Err(StoreError::Rule(_))
-    ));
-    s.add_block(&t[0], &t[1], 1, "a").unwrap();
-    assert!(matches!(
-        s.add_block(&t[1], &t[0], 1, "a"),
-        Err(StoreError::Rule(_))
-    ));
-    assert_eq!(
-        s.ready(5)
-            .unwrap()
-            .iter()
-            .map(|i| &i.id)
-            .collect::<Vec<_>>(),
-        [&t[0]]
     );
 }
 
@@ -159,7 +103,7 @@ fn space_is_reclaimed_safely_while_agents_work() {
         .collect();
     let mut rounds = 0;
     while kids.iter_mut().any(|k| k.try_wait().unwrap().is_none()) {
-        assert!(s.maintain(d.path(), 0).unwrap());
+        assert!(s.reclaim().is_ok());
         s.save_version("test").unwrap();
         rounds += 1;
     }
@@ -227,4 +171,80 @@ fn a_newer_database_is_refused() {
         Store::open(d.path()),
         Err(StoreError::NewerSchema { have: 99, .. })
     ));
+}
+
+#[test]
+fn a_blocker_added_after_listing_stops_a_claim() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store::open(d.path()).unwrap();
+    let t = seed(&s, 2);
+    s.add_block(&t[0], &t[1], 5, "a").unwrap();
+    assert!(s.claim(Some(&t[1]), "agent:a", 10, 50).unwrap().is_none());
+    assert!(matches!(
+        s.add_block(&t[1], &t[0], 5, "a"),
+        Err(StoreError::Rule(_))
+    ));
+    assert_eq!(ids(&s.ready(10).unwrap()), [t[0].as_str()]);
+    assert!(
+        s.leases(10).unwrap().is_empty(),
+        "a refused claim leaves no lease"
+    );
+}
+
+#[test]
+fn closing_twice_with_one_token_is_safe() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store::open(d.path()).unwrap();
+    let t = seed(&s, 1).remove(0);
+    let (_, c) = s.claim(None, "agent:a", 10, 50).unwrap().unwrap();
+    let close = |token: &str| s.finish(&t, token, Action::Close, 20, "agent:a", &json!({}));
+    let first = close(&c.token).unwrap();
+    assert_eq!(close(&c.token).unwrap(), first);
+    assert!(matches!(close("other"), Err(StoreError::ClaimLost(_))));
+    assert_eq!(s.count_events("close").unwrap(), 1);
+}
+
+#[test]
+fn held_work_cannot_be_moved_around_its_holder() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store::open(d.path()).unwrap();
+    let t = seed(&s, 1).remove(0);
+    s.claim(None, "agent:a", 10, 50).unwrap().unwrap();
+    for a in [Action::Cancel, Action::Wait] {
+        assert!(matches!(
+            s.act(&t, a, 20, "agent:b", &json!({})),
+            Err(StoreError::ClaimLost(_))
+        ));
+    }
+    for a in [
+        Action::Close,
+        Action::Claim,
+        Action::Release,
+        Action::Approve,
+    ] {
+        assert!(matches!(
+            s.act(&t, a, 20, "human:t", &json!({})),
+            Err(StoreError::Rule(_))
+        ));
+    }
+    assert!(matches!(
+        s.force_release(&t, 20, "agent:b", "stuck"),
+        Err(StoreError::PersonOnly(_))
+    ));
+    s.force_release(&t, 20, "human:t", "stuck").unwrap();
+    assert_eq!(ids(&s.ready(21).unwrap()), [t.as_str()]);
+}
+
+#[test]
+fn work_claimed_on_another_machine_is_left_alone() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store::open(d.path()).unwrap();
+    let t = seed(&s, 1).remove(0);
+    s.claim(None, "agent:a", 10, 50).unwrap().unwrap();
+    drop(s);
+    // Another machine has the shared data but not the lease.
+    std::fs::remove_file(d.path().join("local.db")).unwrap();
+    let s = Store::open(d.path()).unwrap();
+    assert!(s.ready(1_000_000).unwrap().is_empty());
+    assert_eq!(ids(&s.claimed_elsewhere().unwrap()), [t.as_str()]);
 }

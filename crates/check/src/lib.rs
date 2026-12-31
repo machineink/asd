@@ -47,6 +47,57 @@ impl CommandSpec {
     }
 }
 
+/// A question only a person can answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManualSpec {
+    /// What the person confirms.
+    pub manual: String,
+}
+
+/// Any check, as written in a plan and as stored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CheckSpec {
+    /// A command.
+    Command(CommandSpec),
+    /// A person's judgement.
+    Manual(ManualSpec),
+}
+impl CheckSpec {
+    /// `command` or `manual`.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            CheckSpec::Command(_) => "command",
+            CheckSpec::Manual(_) => "manual",
+        }
+    }
+    /// Hash of the definition.
+    pub fn hash(&self) -> String {
+        match self {
+            CheckSpec::Command(c) => c.hash(),
+            CheckSpec::Manual(m) => format!(
+                "sha256:{}",
+                hex(&Sha256::digest(
+                    serde_json::to_vec(m).expect("plain data serialises")
+                ))
+            ),
+        }
+    }
+    /// One line for a person to read before approving.
+    pub fn describe(&self) -> String {
+        match self {
+            CheckSpec::Command(c) => format!(
+                "{} (exit {}, {} s)",
+                serde_json::to_string(&c.argv).expect("plain data serialises"),
+                c.expect,
+                c.timeout_s
+            ),
+            CheckSpec::Manual(m) => format!("a person confirms: {}", m.manual),
+        }
+    }
+}
+
 /// How a run ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -55,6 +106,16 @@ pub enum Outcome {
     Passed,
     Failed,
     TimedOut,
+}
+impl Outcome {
+    /// Stored name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Outcome::Passed => "passed",
+            Outcome::Failed => "failed",
+            Outcome::TimedOut => "timed_out",
+        }
+    }
 }
 
 /// Result of a run.

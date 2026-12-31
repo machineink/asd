@@ -24,6 +24,7 @@ asd-check = { path = "crates/check", version = "0.1.0" }
 
 doltlite = "=0.51.21"
 getrandom = "0.3"
+proptest = { version = "1", default-features = false, features = ["std"] }
 regex = "1"
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
