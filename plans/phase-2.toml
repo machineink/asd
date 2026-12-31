@@ -9,6 +9,9 @@
 # code and tests, is in .internal/plans/2026-12-30-phase-2-agents.md. Task numbers below are its
 # numbers. Change this file and apply it again; keep the plan name and the keys.
 #
+# Use an installed asd, not target/debug/asd: one check rebuilds that file with the SQLite engine, and
+# it then cannot open this project.
+#
 # Checks need Rust 1.95, a C compiler, git, Python 3, Node 22.18 and `akb` on the PATH.
 
 asd = 1
