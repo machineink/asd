@@ -1,0 +1,30 @@
+[package]
+name = "asd-store"
+description = "Storage for asd: items, events, leases and checks on DoltLite or SQLite."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/asd-store"
+include = ["src/**/*.rs", "tests/**", "README.md"]
+
+[features]
+default = ["doltlite"]
+doltlite = ["dep:doltlite"]
+sqlite = ["dep:rusqlite"]
+
+[dependencies]
+asd-core.workspace = true
+doltlite = { workspace = true, optional = true }
+getrandom.workspace = true
+rusqlite = { workspace = true, optional = true }
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

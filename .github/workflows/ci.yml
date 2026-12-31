@@ -27,6 +27,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: The SQLite engine stays usable
+        run: cargo test -p asd-store --no-default-features --features sqlite
 
   wasm:
     runs-on: ubuntu-24.04

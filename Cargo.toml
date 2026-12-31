@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/core",
+    "crates/store",
 ]
 
 [workspace.package]
@@ -17,11 +18,21 @@ categories = ["command-line-utilities", "development-tools"]
 [workspace.dependencies]
 # internal
 asd-core = { path = "crates/core", version = "0.1.0" }
+asd-store = { path = "crates/store", version = "0.1.0", default-features = false }
 
+doltlite = "=0.51.21"
+getrandom = "0.3"
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"
 thiserror = "2"
 
 [profile.release]
 lto = "thin"
 codegen-units = 1
 strip = true
+
+[profile.dev.package.doltlite]
+opt-level = 1
+debug = false
