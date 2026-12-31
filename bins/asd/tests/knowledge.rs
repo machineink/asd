@@ -279,6 +279,8 @@ fn a_missing_bundle_waits_and_doctor_finds_it_a_home() {
     assert_eq!(l(&ok(d.path(), &["doctor", "--fix"]))["ok"], true);
     assert_eq!((lessons(d.path()).len(), learned(d.path(), &t)), (1, 1));
 }
+// The places to crash are not in release builds.
+#[cfg(debug_assertions)]
 #[test]
 fn a_crash_neither_loses_nor_repeats() {
     for point in ["held", "closed", "released", "written"] {

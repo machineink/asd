@@ -161,7 +161,8 @@ impl Bundle {
             .iter()
             .any(|o| o.iri == NS)
         {
-            let file = std::env::temp_dir().join(format!("asd-{}.ttl", std::process::id()));
+            // Inside the locked folder, where nobody else is writing.
+            let file = self.root.join(".akb").join("asd.ttl");
             fs::write(&file, ONTOLOGY).map_err(KnowledgeError::io)?;
             let r = self
                 .ontology
