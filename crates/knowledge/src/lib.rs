@@ -11,7 +11,10 @@ pub use write::{Lesson, Written};
 
 use akb_okf::{Concept, Instant, OkfError, search};
 use akb_ontology::{OntologyError, OntologyManager};
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 /// The asd ontology, in Turtle. The bundle's copy is the source.
 pub const ONTOLOGY: &str = include_str!("../../../knowledge/ontology/asd.ttl");
@@ -43,9 +46,18 @@ const FILLER: &str = " a about add adds after again all allow also an and any ar
 /// Scores add up with every word, so a longer question needs a better match.
 const USUAL_WORDS: f64 = 6.0;
 
+/// How much the rarest word counts among `n` concepts, in akb's text search.
+fn rarest(n: usize) -> f64 {
+    ((n as f64 - 0.5) / 1.5 + 1.0).ln()
+}
+/// Size of the bundle the scores were measured on. The same match scores 15 times less among one
+/// concept than among a hundred, so scores are brought to this size. Otherwise a new project's
+/// first lessons would never be shown.
+const MEASURED_ON: usize = 119;
+
 /// The words that carry meaning, once each.
 fn subject(query: &str) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     query
         .split(|c: char| !c.is_alphanumeric())
         .map(str::to_lowercase)
@@ -204,11 +216,32 @@ impl Bundle {
             ..Default::default()
         };
         let words = subject(query);
-        let scale = (words.len() as f64 / USUAL_WORDS).max(1.0).sqrt();
+        let long = (words.len() as f64 / USUAL_WORDS).max(1.0).sqrt();
+        let size = rarest(bundle.concepts.len().max(1)) / rarest(MEASURED_ON);
+        let scale = long * size;
+        // One shared word is a coincidence, unless there was only one to share.
+        let shares = |c: &Concept| {
+            let fm = &c.frontmatter;
+            let text = format!(
+                "{} {} {} {} {} {}",
+                c.id,
+                c.type_name(),
+                c.display_title(),
+                fm.tags().join(" "),
+                fm.description().unwrap_or_default(),
+                c.body
+            );
+            // "agents" and "agent" are the same word.
+            let one = |w: &String| w.trim_end_matches('s').to_string();
+            let have: HashSet<String> = subject(&text).iter().map(one).collect();
+            let both = words.iter().filter(|w| have.contains(&one(w))).count();
+            both >= words.len().min(2)
+        };
         let mut hits: Vec<Found> = search::rank(&bundle, &words.join(" "), &current, now, 40)
             .into_iter()
             .filter_map(|h| {
-                let mut f = self.found(&namespace, bundle.get(&h.id)?, h.score / scale, now);
+                let c = bundle.get(&h.id).filter(|c| shares(c))?;
+                let mut f = self.found(&namespace, c, h.score / scale, now);
                 if f.class.as_deref().is_some_and(|c| GUIDES.contains(&c)) {
                     f.score *= GUIDE_WEIGHT;
                 }

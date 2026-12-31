@@ -62,7 +62,7 @@ Every command that writes also sends what is waiting. A held lesson goes only if
 
 Before its first write, asd ignores `.akb/`, which holds lock files, and sets `merge=union` on `log.md`. Every lesson adds a line at the same place in that log, so without it two branches would always conflict.
 
-**Recall** ranks with akb's text search and then by ontology class: lessons, rules, decisions, controls, failure modes and workflows count for more. Filler words are ignored, and the score needed grows with the length of the question. Without both, a task's full description matched everything. `crates/knowledge/tests/recall.rs` measures it on this repository's own bundle: 17 of 20 questions find a right concept in the first five, and 9 unrelated texts find nothing.
+**Recall** ranks with akb's text search and then by ontology class: lessons, rules, decisions, controls, failure modes and workflows count for more. Filler words are ignored, and the score needed grows with the length of the question. Without both, a task's full description matched everything. Scores are brought to one bundle size, because the same match scores far less among three concepts than among a hundred, and a new project's first lessons would never be shown. A match also needs two words in common. `crates/knowledge/tests/recall.rs` measures it on this repository's own bundle: 17 of 20 questions find a right concept in the first five, and 9 unrelated texts find nothing.
 
 **The ontology is a contract.** `knowledge/ontology/asd.ttl` is its only source. Tests compare it with every kind, state, action, transition and link type in the code, so neither can change alone.
 

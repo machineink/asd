@@ -64,6 +64,71 @@ fn unrelated_text_finds_nothing() {
         );
     }
 }
+/// A new project has a handful of lessons, and they matter just as much.
+#[test]
+fn a_small_bundle_works_too() {
+    const LESSONS: [(&str, &str); 6] = [
+        (
+            "Releases need a clean tree",
+            "The packaging script reads the commit.",
+        ),
+        ("Sessions outlive a password reset", "Revoke them by hand."),
+        (
+            "The importer needs LF line endings",
+            "CRLF makes every row look changed.",
+        ),
+        (
+            "Staging shares its database with the demo",
+            "Tell sales before a migration.",
+        ),
+        (
+            "Search results are cached for ten minutes",
+            "Purge the cache in tests.",
+        ),
+        (
+            "Invoices round per line, not per total",
+            "The tax office wants it so.",
+        ),
+    ];
+    let d = tempfile::tempdir().unwrap();
+    let b = Bundle::init(d.path(), "shop", NOW).unwrap();
+    for (n, (title, body)) in LESSONS.iter().enumerate() {
+        let l = asd_knowledge::Lesson {
+            id: format!("lesson-{n}"),
+            type_name: "Lesson".into(),
+            project: "p".into(),
+            item: "t-1".into(),
+            title: title.to_string(),
+            body: body.to_string(),
+            commit: None,
+            contradicts: None,
+            about: vec![],
+        };
+        b.write(&l, "agent:a", NOW).unwrap();
+        let titles = |q: &str| -> Vec<String> {
+            let f = b.recall(q, Limits::default(), NOW).unwrap();
+            f.into_iter().map(|f| f.title).collect()
+        };
+        // Found whether it is the only one or one of several.
+        let q = "Fail the release early when the tree is not clean";
+        assert_eq!(
+            titles(q).first().map(String::as_str),
+            Some(LESSONS[0].0),
+            "{n}"
+        );
+        for q in UNRELATED {
+            assert_eq!(titles(q), Vec::<String>::new(), "{n} {q}");
+        }
+    }
+    let f = b
+        .recall(
+            "Import the CSV with CRLF line endings",
+            Limits::default(),
+            NOW,
+        )
+        .unwrap();
+    assert_eq!(f[0].title, LESSONS[2].0);
+}
 #[test]
 fn results_say_who_wrote_them_and_what_they_are() {
     let b = Bundle::open(&root()).unwrap();

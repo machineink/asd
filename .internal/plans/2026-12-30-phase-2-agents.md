@@ -63,6 +63,7 @@ The recall figures come from questions and answers written for this plan, on one
 | Plan said | Built | Why |
 | --- | --- | --- |
 | Cut recall off at a score of 6.5 | Ignore filler words, scale with length, cut off at 6.8 | The plan tested short questions only. A task's full text scored 20 to 30 against everything |
+| (not covered) | Scores are scaled to the size of the bundle, and a match needs two shared words | In a new bundle nothing could reach the cut-off, so first lessons were never shown |
 | Query with the goal's title too | Only when there is no task | A few general words, added to every task, matched too much |
 | `asd ready` also sends waiting lessons | Only commands that write do | A read-only MCP server must not write |
 | akb reports broken links as errors | asd's check fails on them itself | akb only warns, because its format tolerates them |
