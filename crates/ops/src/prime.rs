@@ -108,6 +108,47 @@ fn describe(p: &Project, i: &Item, room: usize) -> String {
     )
 }
 
+/// What the project already knows about `query`, in at most `room` bytes.
+fn known(p: &Project, query: &str, room: usize) -> String {
+    let found = p.bundle().and_then(|b| {
+        let (Some(b), Some(k)) = (b, &p.config.knowledge) else {
+            return Ok(None);
+        };
+        Ok(Some((b.recall(query, k.limits(), now())?, k.path.clone())))
+    });
+    let (found, at) = match found {
+        Ok(Some(f)) if !f.0.is_empty() => f,
+        Ok(_) => return String::new(),
+        // Work goes on without it.
+        Err(e) => {
+            return format!(
+                "\nThe project's knowledge could not be read: {}\n",
+                esc(&e.message)
+            );
+        }
+    };
+    let mut o = String::from("\n## What is already known\n\n");
+    let start = o.len();
+    for f in &found {
+        let kind = f.class.as_deref().unwrap_or("Concept");
+        let stale = if f.stale { ", may be out of date" } else { "" };
+        let text = format!(
+            "{} ({kind}, {}{stale}) in {}\n{}\n{}",
+            f.reference,
+            f.trust,
+            at.join(&f.path).display(),
+            f.title,
+            cut(&f.summary, 400)
+        );
+        let next = data("knowledge", &f.by, &text);
+        if o.len() + next.len() > room {
+            break;
+        }
+        o += &next;
+    }
+    if o.len() == start { String::new() } else { o }
+}
+
 /// Text is the default even when piped, because hooks read this.
 fn show(p: &Project, o: String) -> Out {
     Ok(Reply::reading(
@@ -117,9 +158,12 @@ fn show(p: &Project, o: String) -> Out {
 }
 
 /// What an agent needs before it writes a plan.
-pub fn planning(p: &Project, budget: usize) -> Out {
+pub fn planning(p: &Project, about: Option<&str>, budget: usize) -> Out {
     let max = budget.clamp(600, 50_000) * 4;
     let mut o = format!("{PLANNING}\n## Example\n\n```toml\n{TEMPLATE}```\n");
+    if let Some(q) = about {
+        o += &known(p, q, max / 4);
+    }
     o += "\n## Already planned\n\n";
     let items = p.store.items()?;
     let mut plans: Vec<&Item> = items
@@ -152,7 +196,15 @@ pub fn planning(p: &Project, budget: usize) -> Out {
     show(p, o)
 }
 
-pub fn prime(p: &Project, goal: Option<&str>, budget: usize) -> Out {
+/// What to look up besides the current work.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct About<'a> {
+    pub text: Option<&'a str>,
+    /// Leave knowledge out, because the harness adds it some other way.
+    pub no_knowledge: bool,
+}
+
+pub fn prime(p: &Project, goal: Option<&str>, about: About, budget: usize) -> Out {
     let max = budget.clamp(600, 50_000) * 4;
     let t = now();
     let mine: Vec<_> = p
@@ -231,6 +283,19 @@ pub fn prime(p: &Project, goal: Option<&str>, budget: usize) -> Out {
             o += &format!("- {} (P{} {})\n", i.id, i.priority, i.kind.as_str());
             o += &data("title", &author(p, &i.id), &cut(&i.title, 200));
         }
+    }
+    let query: Vec<&str> = [
+        about.text,
+        work.as_ref().map(|w| w.title.as_str()),
+        work.as_ref().map(|w| w.body.as_str()),
+        goal.as_ref().map(|g| g.title.as_str()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !about.no_knowledge && !query.is_empty() {
+        let left = max.saturating_sub(o.len() + 80);
+        o += &known(p, &query.join(" "), left.min(max / 4));
     }
     // Newest notes first until the space runs out.
     let mut notes = vec![];

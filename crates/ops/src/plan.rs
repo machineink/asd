@@ -13,8 +13,20 @@ use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::Path;
 
+/// The usual place for a bundle.
+pub const KNOWLEDGE: &str = "knowledge";
+/// Add the knowledge setting, keeping everything else in the file as it is.
+pub fn set_knowledge(dir: &Path, path: &str) -> Result<(), Fail> {
+    let file = dir.join("config.toml");
+    let io = |e: std::io::Error| Fail::io(format!("{}: {e}", file.display()));
+    let old = std::fs::read_to_string(&file).map_err(io)?;
+    let path = toml::Value::String(path.into());
+    let text = format!("{}\n\n[knowledge]\npath = {path}\n", old.trim_end());
+    std::fs::write(&file, text).map_err(io)
+}
+
 pub fn init(start: &Path, remote: Option<&str>) -> Out {
-    let (home, _) = project::home(start);
+    let (home, top) = project::home(start);
     let dir = home.join(".asd");
     let io = |e: std::io::Error| Fail::io(format!("{}: {e}", dir.display()));
     std::fs::create_dir_all(&dir).map_err(io)?;
@@ -34,6 +46,7 @@ pub fn init(start: &Path, remote: Option<&str>) -> Out {
         let c = Config {
             id,
             claim_ttl: "15m".into(),
+            knowledge: None,
         };
         let body = toml::to_string(&c).map_err(|e| Fail::io(e.to_string()))?;
         let text = format!("# asd project settings. Commit this file.\n{body}");
@@ -44,17 +57,28 @@ pub fn init(start: &Path, remote: Option<&str>) -> Out {
         .map_err(io)?;
         std::fs::write(&path, text).map_err(io)?;
     }
+    let bundle = top.join(KNOWLEDGE).join(asd_knowledge::MANIFEST).is_file();
+    let found = bundle && project::read_config(&dir)?.knowledge.is_none();
+    if found {
+        set_knowledge(&dir, KNOWLEDGE)?;
+    }
+    let knowledge = project::read_config(&dir)?.knowledge.map(|k| k.path);
     let items = store.items()?.len();
-    let v = json!({"dir": dir, "created": !existed, "items": items, "remote": store.remote()?});
+    let v = json!({"dir": dir, "created": !existed, "items": items, "remote": store.remote()?, "knowledge": knowledge});
     emit(&v, || {
         format!(
-            "{} {}\nNext: create a mission, a goal with a check, and tasks. See asd schema.",
+            "{} {}{}\nNext: write a plan with asd plan new, or see asd guide.",
             if existed {
                 "Already set up:"
             } else {
                 "Created"
             },
-            dir.display()
+            dir.display(),
+            if found {
+                "\nFound a knowledge bundle, and added it to config.toml."
+            } else {
+                ""
+            }
         )
     })
 }

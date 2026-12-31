@@ -265,7 +265,10 @@ const COMMANDS: &[Entry] = &[
         "prime",
         "work",
         "Prints text, also when piped. Run it again after losing context.",
-        &["asd prime", "asd prime --mode plan"],
+        &[
+            "asd prime",
+            "asd prime --mode plan --about \"password reset\"",
+        ],
     ),
     ("ready", "work", "", &["asd ready --limit 5"]),
     (

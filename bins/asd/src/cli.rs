@@ -347,6 +347,12 @@ pub enum Command {
         /// Goal to describe. Default: the goal of this actor's claim.
         #[arg(long, value_name = "ID")]
         goal: Option<String>,
+        /// Also look up what the project knows about this, such as the person's request.
+        #[arg(long, value_name = "TEXT")]
+        about: Option<String>,
+        /// Leave out what the project knows.
+        #[arg(long)]
+        no_knowledge: bool,
         /// Rough limit in tokens (4 bytes each).
         #[arg(long, default_value_t = 2000)]
         budget: usize,

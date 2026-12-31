@@ -222,10 +222,22 @@ fn run(cli: Cli) -> Out {
             under,
         } => view::list(&p, k.map(kind), s.map(state), under.as_deref()),
         Command::Status { id } => view::status(&p, id.as_deref()),
-        Command::Prime { mode, goal, budget } => match mode {
-            Mode::Build => prime::prime(&p, goal.as_deref(), budget),
-            Mode::Plan => prime::planning(&p, budget),
-        },
+        Command::Prime {
+            mode,
+            goal,
+            about,
+            no_knowledge,
+            budget,
+        } => {
+            let text = about.as_deref();
+            match mode {
+                Mode::Build => {
+                    let about = prime::About { text, no_knowledge };
+                    prime::prime(&p, goal.as_deref(), about, budget)
+                }
+                Mode::Plan => prime::planning(&p, text.filter(|_| !no_knowledge), budget),
+            }
+        }
         Command::Ready { limit } => view::ready(&p, limit),
         Command::Claim { id, ttl } => work::claim(&p, id.as_deref(), ttl.as_deref()),
         Command::Renew { id, ttl, token } => work::renew(&p, &id, token.value, ttl.as_deref()),

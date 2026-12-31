@@ -1,10 +1,11 @@
 //! Finding the project, who is acting, and the state of the repository.
 
 use crate::{Fail, exit};
+use asd_knowledge::{Bundle, Limits};
 use asd_store::{Store, Tree};
 use serde::{Deserialize, Serialize};
 use std::{
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -18,6 +19,31 @@ pub struct Config {
     /// How long a claim lasts unless `--ttl` says otherwise.
     #[serde(default = "quarter_hour")]
     pub claim_ttl: String,
+    /// Where the project keeps what it knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knowledge: Option<Knowledge>,
+}
+/// An akb bundle in the repository.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Knowledge {
+    /// From the top of the worktree, so that each branch reads its own bundle.
+    pub path: PathBuf,
+    /// Weaker matches are left out of `asd prime`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_score: Option<f64>,
+    /// At most this many in `asd prime`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<usize>,
+}
+impl Knowledge {
+    pub fn limits(&self) -> Limits {
+        let d = Limits::default();
+        Limits {
+            min_score: self.min_score.unwrap_or(d.min_score),
+            limit: self.limit.unwrap_or(d.limit).min(20),
+        }
+    }
 }
 fn quarter_hour() -> String {
     "15m".into()
@@ -146,6 +172,35 @@ impl Project {
             config,
             actor,
         })
+    }
+    /// A folder in this worktree. A setting or a plan comes with the repository, so it must not
+    /// reach outside it.
+    pub fn inside(&self, path: &Path) -> Result<PathBuf, Fail> {
+        let bad = || {
+            Fail::rule(format!(
+                "{} must be a folder inside this repository",
+                path.display()
+            ))
+        };
+        let plain = path
+            .components()
+            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
+        if path.as_os_str().is_empty() || !plain {
+            return Err(bad());
+        }
+        let full = self.top.join(path);
+        // A link inside the repository can still point outside it.
+        match (full.canonicalize(), self.top.canonicalize()) {
+            (Ok(f), Ok(t)) if !f.starts_with(&t) => Err(bad()),
+            _ => Ok(full),
+        }
+    }
+    /// The knowledge bundle, if the project has one.
+    pub fn bundle(&self) -> Result<Option<Bundle>, Fail> {
+        let Some(k) = &self.config.knowledge else {
+            return Ok(None);
+        };
+        Ok(Some(Bundle::open(&self.inside(&k.path)?)?))
     }
     /// Commit and uncommitted changes. asd's own files do not count.
     pub fn tree(&self) -> Tree {

@@ -14,6 +14,7 @@ pub mod work;
 pub use project::{Project, parse_actor};
 
 use asd_check::CheckError;
+use asd_knowledge::KnowledgeError;
 use asd_store::StoreError;
 use serde_json::{Value, json};
 
@@ -193,6 +194,19 @@ impl From<StoreError> for Fail {
                 f.details = Some(Box::new(json!(c)));
                 f
             }
+        }
+    }
+}
+impl From<KnowledgeError> for Fail {
+    fn from(e: KnowledgeError) -> Self {
+        use asd_knowledge::Kind as K;
+        match e.kind {
+            K::Missing => Fail::new(exit::USAGE, "noKnowledge", e.message)
+                .hint("create or adopt a bundle with asd knowledge init"),
+            K::Busy => Fail::new(exit::IO, "busy", e.message)
+                .hint("another process is writing to the bundle; try the same command again"),
+            K::Io => Fail::new(exit::IO, "knowledgeError", e.message),
+            K::Rule => Fail::new(exit::VALIDATION, "knowledgeError", e.message),
         }
     }
 }
