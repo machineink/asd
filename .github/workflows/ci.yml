@@ -69,6 +69,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      # No cache: it could keep an older build of an asd crate with the same version number.
       - name: Every crate packages and verifies (no upload)
         run: cargo publish --workspace --dry-run

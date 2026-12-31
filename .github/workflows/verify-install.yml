@@ -1,0 +1,63 @@
+name: verify-install
+# Installs a published version from every public channel on clean machines and completes a mission
+# with it. Run it by hand after a release: gh workflow run verify-install -f version=0.1.0
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version, without the leading v
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_ANALYTICS: 1
+
+jobs:
+  homebrew:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Homebrew/actions/setup-homebrew@main
+      - run: |
+          brew tap machineink/tap
+          if brew commands --quiet | grep -qx trust; then brew trust machineink/tap; fi
+          brew install machineink/tap/asd
+          python3 scripts/install-test.py "$(brew --prefix)/bin/asd" "$VERSION"
+
+  nuget:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: |
+          dotnet tool install --global MachineInk.Asd --version "$VERSION"
+          python3 scripts/install-test.py "$HOME/.dotnet/tools/asd" "$VERSION"
+
+  archives:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir dl && cd dl
+          gh release download "v$VERSION" -R "$GITHUB_REPOSITORY"
+          sha256sum -c SHA256SUMS
+          a=asd-$VERSION-x86_64-unknown-linux-musl
+          gh attestation verify "$a.tar.gz" -R "$GITHUB_REPOSITORY"
+          tar -xzf "$a.tar.gz"
+          python3 ../scripts/install-test.py "$PWD/$a/asd" "$VERSION"

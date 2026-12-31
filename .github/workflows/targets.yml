@@ -32,25 +32,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
-      - name: musl C toolchain and zlib (DoltLite is C and links zlib)
-        if: contains(matrix.target, 'linux-musl')
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q musl-tools
-          scripts/musl-zlib.sh "$RUNNER_TEMP/musl"
-          t=${TARGET//-/_}
-          {
-            echo "CC_$t=musl-gcc"
-            echo "CFLAGS_$t=-g0 -I$RUNNER_TEMP/musl/include"
-            echo "RUSTFLAGS=-L native=$RUNNER_TEMP/musl/lib"
-          } >> "$GITHUB_ENV"
-      - run: cargo build --release --locked --target "$TARGET" -p asd
-      - name: The Linux binary is statically linked
-        if: contains(matrix.target, 'linux-musl')
-        run: |
-          f=target/$TARGET/release/asd
-          file "$f"
-          file "$f" | grep -Eq 'statically linked|static-pie linked'
+      - uses: ./.github/actions/build
+        with:
+          target: ${{ matrix.target }}
       - name: Smoke test
         run: ASD=target/$TARGET/release/asd scripts/smoke-test.sh
       - name: Agents, approval and claims against the release binary
