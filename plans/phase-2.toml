@@ -310,11 +310,8 @@ key = "pi"
 title = "Pi keeps going until the goal's checks pass, then stops"
 blocked_by = ["mcp"]
 body = "Task 9. Tested with a scripted model, so it needs no network and no key."
-checks = [
-  { run = "npm --prefix extensions/pi-asd ci", timeout = "15m" },
-  { run = "npm --prefix extensions/pi-asd run typecheck" },
-  { run = "npm --prefix extensions/pi-asd test", timeout = "20m" },
-]
+# One check, because checks do not run in the order they are written.
+checks = [{ run = "npm --prefix extensions/pi-asd run verify", timeout = "30m" }]
 
 [[campaigns.missions.goals.tasks]]
 key = "pi-decide"
@@ -322,6 +319,7 @@ title = "Decide when to continue, wait or stop"
 body = """
 Task 9, step 1, and the package files. extensions/pi-asd/src/settle.ts has no I/O, so each case is a
 unit test. Add node_modules to .gitignore: a goal closes only on a clean tree.
+The package script `verify` runs npm ci, then the type check, then the tests.
 Works when: it stops after 3 tries, and at once if a try changed nothing.
 """
 
