@@ -70,5 +70,6 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       # No cache: it could keep an older build of an asd crate with the same version number.
-      - name: Every crate packages and verifies (no upload)
-        run: cargo publish --workspace --dry-run
+      # crates.io refuses git dependencies, and akb is not published there.
+      - name: The crates that do not use akb package and verify (no upload)
+        run: cargo publish --dry-run -p asd-core -p asd-check -p asd-store

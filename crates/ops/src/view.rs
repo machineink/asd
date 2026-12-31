@@ -1,7 +1,7 @@
 //! Reading: show, list, status, ready.
 
-use crate::out::{CmdResult, clean, emit, line};
 use crate::project::{Project, now};
+use crate::{Out, clean, emit, line};
 use asd_core::{
     graph,
     model::{Item, Kind},
@@ -55,7 +55,7 @@ fn rows<'a>(v: impl IntoIterator<Item = &'a Item>, none: &str) -> String {
     }
 }
 
-pub fn show(p: &Project, id: &str) -> CmdResult {
+pub fn show(p: &Project, id: &str) -> Out {
     let i = p.store.item(id)?;
     let t = now();
     let mut v = item_json(&i);
@@ -136,12 +136,7 @@ pub fn show(p: &Project, id: &str) -> CmdResult {
     })
 }
 
-pub fn list(
-    p: &Project,
-    kind: Option<Kind>,
-    state: Option<State>,
-    under: Option<&str>,
-) -> CmdResult {
+pub fn list(p: &Project, kind: Option<Kind>, state: Option<State>, under: Option<&str>) -> Out {
     let mut items = match under {
         Some(id) => p.store.subtree(id)?,
         None => {
@@ -155,14 +150,14 @@ pub fn list(
     emit(&v, || rows(&items, "Nothing matches."))
 }
 
-pub fn ready(p: &Project, limit: usize) -> CmdResult {
+pub fn ready(p: &Project, limit: usize) -> Out {
     let all = p.store.ready(now())?;
     let shown = &all[..all.len().min(limit)];
     let v = json!({"items": shown.iter().map(item_json).collect::<Vec<_>>(), "total": all.len()});
     emit(&v, || rows(shown, "Nothing is ready. See asd status."))
 }
 
-pub fn status(p: &Project, id: Option<&str>) -> CmdResult {
+pub fn status(p: &Project, id: Option<&str>) -> Out {
     let t = now();
     let items = match id {
         Some(id) => p.store.subtree(id)?,

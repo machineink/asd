@@ -1,22 +1,32 @@
 //! Planning: init, new, plan manifests, edit, approve, accept.
 
-use crate::cli::NewArgs;
 use crate::manifest::{self, Check, Manifest};
-use crate::out::{CmdResult, Fail, emit, line, print};
-use crate::person;
 use crate::project::{self, Config, Project, now};
 use crate::view::item_json;
-use asd_check::{CheckSpec, CommandSpec, ManualSpec};
+use crate::{Fail, Out, Reply, emit, line};
+use asd_check::{CheckSpec, CommandSpec, KnowledgeSpec, ManualSpec};
 use asd_core::model::{Item, Kind};
 use asd_core::state::State;
 use asd_store::{Change, Edit, Entry, Plan, PlanItem, Store};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 
-pub fn init(start: &Path, remote: Option<&str>) -> CmdResult {
-    let (home, _) = project::home(start);
+/// The usual place for a bundle.
+pub const KNOWLEDGE: &str = "knowledge";
+/// Add the knowledge setting, keeping everything else in the file as it is.
+pub fn set_knowledge(dir: &Path, path: &str) -> Result<(), Fail> {
+    let file = dir.join("config.toml");
+    let io = |e: std::io::Error| Fail::io(format!("{}: {e}", file.display()));
+    let old = std::fs::read_to_string(&file).map_err(io)?;
+    let path = toml::Value::String(path.into());
+    let text = format!("{}\n\n[knowledge]\npath = {path}\n", old.trim_end());
+    std::fs::write(&file, text).map_err(io)
+}
+
+pub fn init(start: &Path, remote: Option<&str>) -> Out {
+    let (home, top) = project::home(start);
     let dir = home.join(".asd");
     let io = |e: std::io::Error| Fail::io(format!("{}: {e}", dir.display()));
     std::fs::create_dir_all(&dir).map_err(io)?;
@@ -36,6 +46,7 @@ pub fn init(start: &Path, remote: Option<&str>) -> CmdResult {
         let c = Config {
             id,
             claim_ttl: "15m".into(),
+            knowledge: None,
         };
         let body = toml::to_string(&c).map_err(|e| Fail::io(e.to_string()))?;
         let text = format!("# asd project settings. Commit this file.\n{body}");
@@ -46,17 +57,28 @@ pub fn init(start: &Path, remote: Option<&str>) -> CmdResult {
         .map_err(io)?;
         std::fs::write(&path, text).map_err(io)?;
     }
+    let bundle = top.join(KNOWLEDGE).join(asd_knowledge::MANIFEST).is_file();
+    let found = bundle && project::read_config(&dir)?.knowledge.is_none();
+    if found {
+        set_knowledge(&dir, KNOWLEDGE)?;
+    }
+    let knowledge = project::read_config(&dir)?.knowledge.map(|k| k.path);
     let items = store.items()?.len();
-    let v = json!({"dir": dir, "created": !existed, "items": items, "remote": store.remote()?});
+    let v = json!({"dir": dir, "created": !existed, "items": items, "remote": store.remote()?, "knowledge": knowledge});
     emit(&v, || {
         format!(
-            "{} {}\nNext: create a mission, a goal with a check, and tasks. See asd schema.",
+            "{} {}{}\nNext: write a plan with asd plan new, or see asd guide.",
             if existed {
                 "Already set up:"
             } else {
                 "Created"
             },
-            dir.display()
+            dir.display(),
+            if found {
+                "\nFound a knowledge bundle, and added it to config.toml."
+            } else {
+                ""
+            }
         )
     })
 }
@@ -85,6 +107,18 @@ pub fn command_check(s: &str, expect: i32, timeout: &str) -> Result<CheckSpec, F
     }))
 }
 
+/// A bundle in this repository. The path is refused here if it could never stay inside.
+pub fn knowledge_check(path: &str) -> Result<CheckSpec, Fail> {
+    if !project::stays(path.as_ref()) {
+        return Err(Fail::rule(format!(
+            "{path:?} must be a folder inside this repository"
+        )));
+    }
+    Ok(CheckSpec::Knowledge(KnowledgeSpec {
+        knowledge: path.trim_end_matches('/').into(),
+    }))
+}
+
 #[derive(Default)]
 pub struct Extra {
     pub checks: Vec<String>,
@@ -93,7 +127,17 @@ pub struct Extra {
     pub caused_by: Option<String>,
 }
 
-pub fn create(p: &Project, kind: Kind, n: NewArgs, x: Extra) -> CmdResult {
+/// Fields every new item has.
+pub struct New {
+    pub title: String,
+    pub parent: Option<String>,
+    pub body: String,
+    pub priority: i64,
+    pub owner: Option<String>,
+    pub blocked_by: Vec<String>,
+}
+
+pub fn create(p: &Project, kind: Kind, n: New, x: Extra) -> Out {
     let mut checks = vec![];
     for c in &x.checks {
         checks.push(command_check(c, 0, "10m")?);
@@ -130,25 +174,22 @@ pub fn create(p: &Project, kind: Kind, n: NewArgs, x: Extra) -> CmdResult {
     })
 }
 
-/// Read a manifest. `-` is stdin, where JSON starts with a brace and anything else is TOML.
-fn read(file: &Path) -> Result<Manifest, Fail> {
+/// Read a manifest from a file. Its name says whether it is JSON or TOML.
+pub fn read(file: &Path) -> Result<Manifest, Fail> {
     let name = file.display();
-    if file == Path::new("-") {
-        let mut text = String::new();
-        std::io::stdin()
-            .read_to_string(&mut text)
-            .map_err(|e| Fail::io(format!("stdin: {e}")))?;
-        return Manifest::parse(&text, text.trim_start().starts_with('{'), "stdin");
-    }
     let text = std::fs::read_to_string(file).map_err(|e| Fail::io(format!("{name}: {e}")))?;
     let json = file.extension().is_some_and(|e| e == "json");
     Manifest::parse(&text, json, &name.to_string())
 }
+/// Read a manifest that has no name: JSON starts with a brace, and anything else is TOML.
+pub fn parse(text: &str) -> Result<Manifest, Fail> {
+    Manifest::parse(text, text.trim_start().starts_with('{'), "stdin")
+}
 
-/// Write to a file that must not exist yet, or to stdout.
-fn write_new(file: Option<&Path>, text: &str) -> CmdResult {
+/// Write to a file that must not exist yet, or give the text back.
+fn write_new(file: Option<&Path>, text: &str) -> Out {
     let Some(f) = file else {
-        return print(text);
+        return Ok(Reply::raw(text));
     };
     let io = |e: std::io::Error| Fail::io(format!("{}: {e}", f.display()));
     std::fs::OpenOptions::new()
@@ -160,13 +201,12 @@ fn write_new(file: Option<&Path>, text: &str) -> CmdResult {
     emit(&json!({"file": f}), || format!("Wrote {}", f.display()))
 }
 
-pub fn template(file: Option<&Path>) -> CmdResult {
+pub fn template(file: Option<&Path>) -> Out {
     write_new(file, manifest::TEMPLATE)
 }
 
 /// Apply a manifest, or with `preview` show what applying it would do.
-pub fn apply(p: &Project, file: &Path, preview: bool) -> CmdResult {
-    let m = read(file)?;
+pub fn apply(p: &Project, m: &Manifest, preview: bool) -> Out {
     let entries = m.entries()?;
     let r = p
         .store
@@ -273,7 +313,7 @@ fn depth(all: &[Entry], e: &Entry) -> usize {
 }
 
 /// Write existing work as a manifest, to edit and apply again.
-pub fn export(p: &Project, id: &str, file: Option<&Path>) -> CmdResult {
+pub fn export(p: &Project, id: &str, file: Option<&Path>) -> Out {
     let tree: Vec<Item> = p.store.subtree(id)?;
     let root = &tree[0];
     if root.state.is_done() {
@@ -357,86 +397,11 @@ pub fn export(p: &Project, id: &str, file: Option<&Path>) -> CmdResult {
     write_new(file, &text)
 }
 
-pub fn edit(p: &Project, id: &str, e: &Edit) -> CmdResult {
+pub fn edit(p: &Project, id: &str, e: &Edit) -> Out {
     if serde_json::to_value(e).is_ok_and(|v| v == json!({})) {
         return Err(Fail::usage("nothing to change"));
     }
     let i = p.store.edit(id, e, now(), &p.actor)?;
     p.tidy();
     emit(&item_json(&i), || format!("Updated {}", i.id))
-}
-
-pub fn approve(p: &Project, id: &str) -> CmdResult {
-    person::require(&p.actor, "approving a plan")?;
-    let tree = p.store.subtree(id)?;
-    if tree[0].kind.claimable() {
-        return Err(Fail::rule(format!(
-            "{id} is a {}; approve its goal or mission",
-            tree[0].kind.as_str()
-        )));
-    }
-    let (mut hashes, mut drafts) = (vec![], 0);
-    eprintln!("You are about to open this plan:\n");
-    let mut depths: HashMap<&str, usize> = HashMap::new();
-    for i in &tree {
-        let above = i.parent.as_deref().and_then(|p| depths.get(p));
-        let depth = above.map_or(0, |d| d + 1);
-        depths.insert(&i.id, depth);
-        if i.state.is_done() {
-            continue;
-        }
-        let pad = "  ".repeat(depth + 1);
-        drafts += usize::from(i.state == State::Draft);
-        eprintln!(
-            "{pad}{} [{}] {} {}",
-            i.id,
-            i.state.as_str(),
-            i.kind.as_str(),
-            line(&i.title)
-        );
-        for c in p.store.checks(&i.id)? {
-            let new = if p.store.is_approved(&c.hash)? {
-                ""
-            } else {
-                "  <- not trusted on this machine yet"
-            };
-            let verb = match c.spec {
-                CheckSpec::Command(_) => "runs ",
-                CheckSpec::Manual(_) => "",
-            };
-            eprintln!("{pad}    {verb}{}{new}", line(&c.spec.describe()));
-            hashes.push(c.hash);
-        }
-    }
-    eprintln!();
-    person::confirm(
-        &format!(
-            "This opens {drafts} draft(s) and lets agents run {} check(s) here.",
-            hashes.len()
-        ),
-        id,
-    )?;
-    let opened = p.store.approve_tree(id, &hashes, now(), &p.actor)?;
-    p.tidy();
-    let v = json!({"opened": opened.iter().map(item_json).collect::<Vec<_>>(), "checks_trusted": hashes.len()});
-    emit(&v, || {
-        format!(
-            "Opened {}. Trusted {} check(s).",
-            opened.len(),
-            hashes.len()
-        )
-    })
-}
-
-pub fn accept(p: &Project, id: &str) -> CmdResult {
-    person::require(&p.actor, "accepting work")?;
-    let i: Item = p.store.item(id)?;
-    eprintln!("{} {} {}", i.id, i.kind.as_str(), line(&i.title));
-    for k in p.store.subtree(id)?.iter().filter(|k| k.kind == Kind::Goal) {
-        eprintln!("  {} [{}] {}", k.id, k.state.as_str(), line(&k.title));
-    }
-    person::confirm("Accept this as finished?", id)?;
-    let i = p.store.accept(id, now(), &p.actor)?;
-    p.tidy();
-    emit(&item_json(&i), || format!("Accepted {}", i.id))
 }

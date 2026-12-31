@@ -1,8 +1,8 @@
 //! Finding and repairing problems. Opens files itself, because a damaged project cannot be
 //! opened normally. Without `--fix` it changes nothing.
 
-use crate::out::{CmdResult, Fail, emit, exit, line};
 use crate::project::{self, now};
+use crate::{Fail, Out, emit, exit, learn, line};
 use asd_store::{Store, StoreError};
 use serde_json::{Value, json};
 use std::{
@@ -124,7 +124,7 @@ fn repair(dir: &Path) -> Result<String, Fail> {
     Ok(did.join(". "))
 }
 
-pub fn doctor(start: &Path, fix: bool) -> CmdResult {
+pub fn doctor(start: &Path, fix: bool) -> Out {
     let (dir, top) = project::find_dir(start)?;
     let mut r = Report(vec![]);
     match project::read_config(&dir) {
@@ -183,6 +183,11 @@ pub fn doctor(start: &Path, fix: bool) -> CmdResult {
                 )
             };
             r.add("claims", true, detail, false);
+            let here = project::read_config(&dir)
+                .ok()
+                .and_then(|c| project::inside(&top, &c.knowledge?.path).ok());
+            let (ok, detail) = learn::repair(&s, here.as_deref(), fix)?;
+            r.add("lessons", ok, detail, false);
             let big = s.size() > 64 << 20;
             if big && fix {
                 let before = s.size() >> 20;
@@ -241,6 +246,6 @@ pub fn doctor(start: &Path, fix: bool) -> CmdResult {
             })
             .collect::<Vec<_>>()
             .join("\n")
-    })?;
-    Ok(if ok { exit::OK } else { exit::VALIDATION })
+    })
+    .map(|r| r.exit(if ok { exit::OK } else { exit::VALIDATION }))
 }

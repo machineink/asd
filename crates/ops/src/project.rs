@@ -1,11 +1,11 @@
 //! Finding the project, who is acting, and the state of the repository.
 
-use crate::out::{Fail, exit};
+use crate::{Fail, exit};
+use asd_knowledge::{Bundle, Limits};
 use asd_store::{Store, Tree};
 use serde::{Deserialize, Serialize};
 use std::{
-    io::IsTerminal,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -19,6 +19,31 @@ pub struct Config {
     /// How long a claim lasts unless `--ttl` says otherwise.
     #[serde(default = "quarter_hour")]
     pub claim_ttl: String,
+    /// Where the project keeps what it knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knowledge: Option<Knowledge>,
+}
+/// An akb bundle in the repository.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Knowledge {
+    /// From the top of the worktree, so that each branch reads its own bundle.
+    pub path: PathBuf,
+    /// Weaker matches are left out of `asd prime`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_score: Option<f64>,
+    /// At most this many in `asd prime`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<usize>,
+}
+impl Knowledge {
+    pub fn limits(&self) -> Limits {
+        let d = Limits::default();
+        Limits {
+            min_score: self.min_score.unwrap_or(d.min_score),
+            limit: self.limit.unwrap_or(d.limit).min(20),
+        }
+    }
 }
 fn quarter_hour() -> String {
     "15m".into()
@@ -60,7 +85,7 @@ pub fn duration(s: &str) -> Result<i64, Fail> {
     }
 }
 
-fn git(dir: &Path, args: &[&str]) -> Option<String> {
+pub fn git(dir: &Path, args: &[&str]) -> Option<String> {
     let o = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -96,34 +121,14 @@ fn locate(start: &Path) -> (Option<PathBuf>, PathBuf) {
     (up, top)
 }
 
-/// Is a person at the keyboard?
-pub fn at_terminal() -> bool {
-    std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
-}
-
-/// Who is acting. `human:` needs a terminal, so a pipeline cannot claim to be a person.
-pub fn actor(given: Option<&str>, dir: &Path) -> Result<String, Fail> {
-    let Some(a) = given else {
-        return Ok(if at_terminal() {
-            let name = git(dir, &["config", "user.name"]).filter(|n| !n.is_empty());
-            format!("human:{}", name.unwrap_or_else(|| "unknown".into()))
-        } else {
-            "agent:unknown".into()
-        });
-    };
+/// Check the form of an actor's name. Whether a person may be claimed is for the interface to
+/// decide: only a terminal can tell.
+pub fn parse_actor(a: &str) -> Result<String, Fail> {
     let ok = matches!(a.split_once(':'), Some(("human" | "agent" | "process", n)) if !n.trim().is_empty());
     if !ok || a.len() > 200 || a.chars().any(char::is_control) {
         return Err(Fail::usage(format!(
             "actor {a:?} must look like agent:NAME, process:NAME or human:NAME"
         )));
-    }
-    if a.starts_with("human:") && !at_terminal() {
-        return Err(Fail::new(
-            exit::USAGE,
-            "personNeedsTerminal",
-            "acting as a person needs a terminal",
-        )
-        .hint("agents use agent:NAME"));
     }
     Ok(a.into())
 }
@@ -153,10 +158,36 @@ pub fn read_config(dir: &Path) -> Result<Config, Fail> {
     toml::from_str(&text).map_err(|e| Fail::rule(format!("{}: {}", p.display(), e.message())))
 }
 
+/// Could this path stay under the folder it is joined to? Links are looked at later.
+pub fn stays(path: &Path) -> bool {
+    let plain = |c| matches!(c, Component::Normal(_) | Component::CurDir);
+    !path.as_os_str().is_empty() && path.components().all(plain)
+}
+/// A folder under `top`. A setting or a plan comes with the repository, so it must not reach
+/// outside it.
+pub fn inside(top: &Path, path: &Path) -> Result<PathBuf, Fail> {
+    let bad = || {
+        Fail::rule(format!(
+            "{} must be a folder inside this repository",
+            path.display()
+        ))
+    };
+    if !stays(path) {
+        return Err(bad());
+    }
+    let full = top.join(path);
+    // A link inside the repository can still point outside it.
+    match (full.canonicalize(), top.canonicalize()) {
+        (Ok(f), Ok(t)) if !f.starts_with(&t) => Err(bad()),
+        _ => Ok(full),
+    }
+}
+
 impl Project {
-    pub fn open(start: &Path, who: Option<&str>) -> Result<Project, Fail> {
+    /// `actor` is already checked: the command line asks for a terminal before it accepts a
+    /// person, and the MCP server refuses people.
+    pub fn open(start: &Path, actor: String) -> Result<Project, Fail> {
         let (dir, top) = find_dir(start)?;
-        let actor = actor(who, &top)?;
         let config = read_config(&dir)?;
         let store = Store::open(&dir)?;
         Ok(Project {
@@ -166,6 +197,17 @@ impl Project {
             config,
             actor,
         })
+    }
+    /// A folder in this worktree.
+    pub fn inside(&self, path: &Path) -> Result<PathBuf, Fail> {
+        inside(&self.top, path)
+    }
+    /// The knowledge bundle, if the project has one.
+    pub fn bundle(&self) -> Result<Option<Bundle>, Fail> {
+        let Some(k) = &self.config.knowledge else {
+            return Ok(None);
+        };
+        Ok(Some(Bundle::open(&self.inside(&k.path)?)?))
     }
     /// Commit and uncommitted changes. asd's own files do not count.
     pub fn tree(&self) -> Tree {
@@ -182,6 +224,7 @@ impl Project {
     }
     /// Housekeeping after a write. A problem here must not fail work already saved.
     pub fn tidy(&self) {
+        crate::learn::send(&self.store);
         if let Err(e) = self.store.maintain(64 << 20) {
             eprintln!("warning: housekeeping did not finish: {e}");
         }

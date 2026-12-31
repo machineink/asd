@@ -47,6 +47,11 @@ expect 1 "$asd" check run "$goal"
 expect 5 "$asd" claim "$(field items.2.id < plan.json)"
 "$asd" note "$goal" "hello" > /dev/null
 "$asd" prime | grep -q 'You are agent:smoke'
+expect 4 "$asd" learn "$goal" "Releases need a clean tree"
+"$asd" knowledge init > /dev/null
+[ "$("$asd" learn "$goal" "Releases need a clean tree" | field lesson.status)" = written ]
+"$asd" prime --about "does a release need a clean tree" | grep -q 'Releases need a clean tree'
+[ "$("$asd" query 'ASK { ?l a asd:Lesson ; asd:learnedFrom ?g . ?g a asd:Goal }' | field boolean)" = True ]
 "$asd" export --out .asd/export/work.jsonl > /dev/null
 echo broken > .asd/work.db
 expect 1 "$asd" doctor

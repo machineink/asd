@@ -31,6 +31,11 @@ pub struct CommandSpec {
 fn ten_minutes() -> u64 {
     600
 }
+/// Hash of the canonical JSON.
+fn sha(v: &impl Serialize) -> String {
+    let json = serde_json::to_vec(v).expect("plain data serialises");
+    format!("sha256:{}", hex(&Sha256::digest(json)))
+}
 fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -38,12 +43,7 @@ fn hex(b: &[u8]) -> String {
 impl CommandSpec {
     /// SHA-256 over the canonical JSON. Any change gives a new hash, so approval is lost.
     pub fn hash(&self) -> String {
-        format!(
-            "sha256:{}",
-            hex(&Sha256::digest(
-                serde_json::to_vec(self).expect("plain data serialises")
-            ))
-        )
+        sha(self)
     }
 }
 
@@ -55,6 +55,14 @@ pub struct ManualSpec {
     pub manual: String,
 }
 
+/// A knowledge bundle that must be sound.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KnowledgeSpec {
+    /// Its folder, from the top of the worktree.
+    pub knowledge: String,
+}
+
 /// Any check, as written in a plan and as stored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -63,25 +71,24 @@ pub enum CheckSpec {
     Command(CommandSpec),
     /// A person's judgement.
     Manual(ManualSpec),
+    /// The state of a knowledge bundle.
+    Knowledge(KnowledgeSpec),
 }
 impl CheckSpec {
-    /// `command` or `manual`.
+    /// `command`, `manual` or `knowledge`.
     pub fn kind(&self) -> &'static str {
         match self {
             CheckSpec::Command(_) => "command",
             CheckSpec::Manual(_) => "manual",
+            CheckSpec::Knowledge(_) => "knowledge",
         }
     }
     /// Hash of the definition.
     pub fn hash(&self) -> String {
         match self {
             CheckSpec::Command(c) => c.hash(),
-            CheckSpec::Manual(m) => format!(
-                "sha256:{}",
-                hex(&Sha256::digest(
-                    serde_json::to_vec(m).expect("plain data serialises")
-                ))
-            ),
+            CheckSpec::Manual(m) => sha(m),
+            CheckSpec::Knowledge(k) => sha(k),
         }
     }
     /// One line for a person to read before approving.
@@ -94,6 +101,10 @@ impl CheckSpec {
                 c.timeout_s
             ),
             CheckSpec::Manual(m) => format!("a person confirms: {}", m.manual),
+            CheckSpec::Knowledge(k) => format!(
+                "the knowledge in {} has no errors or broken links",
+                k.knowledge
+            ),
         }
     }
 }
@@ -116,6 +127,11 @@ impl Outcome {
             Outcome::TimedOut => "timed_out",
         }
     }
+}
+
+/// Hash of a run's output, as kept with its result.
+pub fn output_hash(output: &str) -> String {
+    format!("sha256:{}", hex(&Sha256::digest(output)))
 }
 
 /// Result of a run.

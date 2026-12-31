@@ -120,6 +120,9 @@ pub(crate) fn insert_check(
         CheckSpec::Command(c) if !(1..=86_400).contains(&c.timeout_s) => {
             return rule("a check's time limit must be 1 second to 1 day");
         }
+        CheckSpec::Knowledge(k) if k.knowledge.trim().is_empty() => {
+            return rule("a knowledge check needs a folder");
+        }
         CheckSpec::Manual(m) if m.manual.trim().is_empty() => {
             return rule("a manual check needs a question");
         }
@@ -222,6 +225,21 @@ impl Store {
     /// A goal's checks.
     pub fn checks(&self, goal: &str) -> Result<Vec<CheckDef>> {
         defs(&self.work, goal)
+    }
+    /// Every check, with its latest result.
+    pub fn checks_with_results(&self) -> Result<Vec<(CheckDef, Option<RunRecord>)>> {
+        let goals = self.work.query(
+            "SELECT DISTINCT goal_id FROM check_def ORDER BY goal_id",
+            &[],
+        )?;
+        let mut out = vec![];
+        for g in goals {
+            for d in defs(&self.work, &g[0].text()?)? {
+                let last = last_run(&self.work, &d.id)?;
+                out.push((d, last));
+            }
+        }
+        Ok(out)
     }
     /// Trust a check on this machine.
     pub fn approve_hash(&self, hash: &str, by: &str, now: i64) -> Result<()> {

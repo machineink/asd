@@ -33,6 +33,9 @@ CREATE TABLE check_approval(hash TEXT PRIMARY KEY, by TEXT NOT NULL, at INTEGER 
 CREATE TABLE resolution(tbl TEXT NOT NULL, key TEXT NOT NULL, side TEXT NOT NULL, seen TEXT NOT NULL,
   actor TEXT NOT NULL, PRIMARY KEY(tbl, key));
 CREATE TABLE meta(key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+", "
+CREATE TABLE outbox(id TEXT PRIMARY KEY, item_id TEXT NOT NULL, root TEXT NOT NULL, payload TEXT NOT NULL,
+  actor TEXT NOT NULL, held INTEGER NOT NULL, error TEXT, at INTEGER NOT NULL);
 "];
 
 /// Bring a database up to date, or refuse one from a newer asd.

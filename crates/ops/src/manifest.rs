@@ -1,7 +1,7 @@
 //! The plan manifest: one TOML or JSON file that holds a whole plan.
 
-use crate::out::Fail;
-use crate::plan::argv;
+use crate::Fail;
+use crate::plan::{argv, knowledge_check};
 use crate::project;
 use asd_check::{CheckSpec, CommandSpec, ManualSpec};
 use asd_core::model::Kind;
@@ -157,7 +157,7 @@ pub struct Task {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(
     untagged,
-    expecting = "a check is a command, { run = \"...\" } with optional expect, timeout and optional, or { ask = \"...\" }"
+    expecting = "a check is a command, { run = \"...\" } with optional expect, timeout and optional, { ask = \"...\" }, or { knowledge = \"folder\" }"
 )]
 pub enum Check {
     /// A command that must exit 0. Never run by a shell.
@@ -166,6 +166,18 @@ pub enum Check {
     Run(Run),
     /// A question a person answers.
     Ask(Ask),
+    /// A knowledge bundle that must have no errors.
+    Knowledge(Know),
+}
+/// A knowledge bundle that must have no errors.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Know {
+    /// Its folder in this repository.
+    pub knowledge: String,
+    /// Report it, but do not require it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub optional: bool,
 }
 /// A command with settings.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -228,11 +240,16 @@ impl Check {
                 }),
                 !a.optional,
             ),
+            Check::Knowledge(k) => (knowledge_check(&k.knowledge)?, !k.optional),
         })
     }
     /// The shortest way to write a stored check.
     pub fn from_spec(spec: &CheckSpec, required: bool) -> Check {
         match spec {
+            CheckSpec::Knowledge(k) => Check::Knowledge(Know {
+                knowledge: k.knowledge.clone(),
+                optional: !required,
+            }),
             CheckSpec::Manual(m) => Check::Ask(Ask {
                 ask: m.manual.clone(),
                 optional: !required,

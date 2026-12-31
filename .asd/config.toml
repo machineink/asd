@@ -1,3 +1,6 @@
 # asd project settings. Commit this file.
 id = "758621036d7beb1d841de888baf49e65"
 claim_ttl = "15m"
+
+[knowledge]
+path = "knowledge"

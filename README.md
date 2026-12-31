@@ -148,6 +148,25 @@ To have an agent write the plan, start it with `asd prime --mode plan`. That tel
 | `5` | Conflict: the claim is not yours, or sync needs a decision |
 | `6` | A check ran and did not pass |
 
+## Knowledge
+
+A project can keep what it knows in an [akb](https://github.com/machineink/akb) bundle: Markdown files in the repository, reviewed like code. `asd knowledge init` creates one, or uses the one that is there.
+
+- **Agents start with what fits.** `asd prime` searches the bundle with the task's text, and shows at most five results: lessons, rules and decisions first. When nothing fits, it shows nothing.
+- **Work teaches.** `asd close ID --learned "..."` keeps something the next agent needs, with the item and commit it came from. It names the files to commit.
+- **Work never waits for knowledge.** If the bundle is locked, missing or read-only, the work closes, and a later command writes the lesson. A crash loses nothing and writes nothing twice.
+- **Lessons are as public as the repository.** Known secret formats are refused. Agents' lessons are marked unverified until a person reviews them in akb.
+- **Goals can require it:** `checks = [{ knowledge = "knowledge" }]` fails on errors, broken links and classes that do not exist.
+- **One graph.** `asd query` answers SPARQL over live work and knowledge, in the [`asd:` ontology](knowledge/ontology/asd.ttl):
+
+```bash
+asd query 'SELECT ?lesson WHERE {
+  ?l a asd:Lesson ; dcterms:title ?lesson ; asd:learnedFrom/asd:hasParent+ ?m .
+  ?m a asd:Mission ; asd:title "Safe sync" }'
+```
+
+Everything else works without a bundle.
+
 ## Commands
 
 | Command | Description |
@@ -161,8 +180,9 @@ To have an agent write the plan, start it with `asd prime --mode plan`. That tel
 | `asd note\|edit\|wait\|resume\|cancel\|reopen\|close` | Move work along |
 | `asd dep add A --blocks B` | Order work |
 | `asd check add\|run\|pass\|list` | Goal checks. `pass` is person only |
+| `asd learn`, `asd knowledge init\|status`, `asd query` | Keep and ask about what is known |
 | `asd sync`, `asd conflict list\|resolve` | Share work between clones |
-| `asd import beads FILE`, `asd export` | JSONL in and out |
+| `asd import beads FILE`, `asd export` | JSONL in and out, and RDF out |
 | `asd doctor [--fix]` | Find and repair problems |
 
 ## Sharing work
@@ -189,17 +209,19 @@ Epics become missions with a goal for their tasks. Imported missions are drafts:
 
 - **Checks run only after approval on this machine.** Approval is tied to the exact command and never syncs. Changing a goal's checks sends it back to draft.
 - **Approval covers the command, not the files it runs.** If the check is `./test.sh`, an agent can still edit `test.sh`. Review changes to tests as you would any other code.
-- **Stored text is untrusted.** `asd prime` marks it as data and escapes it. Terminal output has control characters removed.
+- **Stored text is untrusted,** and so is knowledge. `asd prime` marks it as data and escapes it. Terminal output has control characters removed.
 - **Secrets are refused** in titles, bodies, notes and checks when they match a known format. This is a safety net, not a guarantee.
 - **Known limit:** an agent with full shell access runs as the same user as you. It could imitate a person at a terminal or edit the database. Person-only commands prevent mistakes, not a determined attacker. Signed-in approval comes with the server.
 
 ## Crates
 
-<p align="center"><img src="docs/diagrams/crates.svg" alt="Crate dependency graph: the asd binary uses asd-store, which uses asd-check and asd-core" width="720"></p>
+<p align="center"><img src="docs/diagrams/crates.svg" alt="Crate dependency graph: the asd binary uses asd-ops, then asd-knowledge, asd-store, asd-check and asd-core" width="720"></p>
 
 | Crate | What |
 |---|---|
 | `asd` (`bins/asd`) | The command line |
+| `asd-ops` (`crates/ops`) | What each command does, shared by every interface. Prints nothing |
+| `asd-knowledge` (`crates/knowledge`) | Recall, lessons, the knowledge check and the graph. The only crate that uses akb |
 | `asd-store` (`crates/store`) | Items, events, claims, checks, sync, import and export |
 | `asd-check` (`crates/check`) | Runs approved checks and finds secrets |
 | `asd-core` (`crates/core`) | The rules, with no I/O |

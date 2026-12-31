@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="490" viewBox="0 0 760 490" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="650" viewBox="0 0 760 650" role="img" aria-labelledby="t d">
   <title id="t">asd crate dependency graph</title>
-  <desc id="d">The asd binary uses asd-store, which uses asd-check and asd-core.</desc>
+  <desc id="d">The asd binary uses asd-ops, which uses asd-knowledge, then asd-store, then asd-check and asd-core.</desc>
   <style>
     .bg { fill: #ffffff; }
     .title { font: 600 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #1f2328; }
@@ -31,22 +31,31 @@
   <rect class="bg" width="100%" height="100%"/>
   <text x="40" y="40" class="title" text-anchor="start">asd workspace: crates and dependencies</text>
   <text x="40" y="62" class="sub" text-anchor="start">An arrow means “uses directly”. Yellow is a binary; blue has no I/O and builds for WebAssembly.</text>
-  <path d="M380.0,174 C380.0,202.0 380.0,202.0 380.0,228" class="line" marker-end="url(#arrow)"/>
-  <path d="M380.0,314 C380.0,342.0 220.0,342.0 220.0,368" class="line" marker-end="url(#arrow)"/>
-  <path d="M380.0,314 C380.0,342.0 540.0,342.0 540.0,368" class="line" marker-end="url(#arrow)"/>
-  <rect x="250" y="90" width="260" height="84" rx="8" stroke-width="1.5" class="bin"/>
+  <path d="M380.0,170 C380.0,186.0 380.0,186.0 380.0,200" class="line" marker-end="url(#arrow)"/>
+  <path d="M380.0,282 C380.0,298.0 380.0,298.0 380.0,312" class="line" marker-end="url(#arrow)"/>
+  <path d="M380.0,394 C380.0,410.0 380.0,410.0 380.0,424" class="line" marker-end="url(#arrow)"/>
+  <path d="M380.0,506 C380.0,522.0 220.0,522.0 220.0,536" class="line" marker-end="url(#arrow)"/>
+  <path d="M380.0,506 C380.0,522.0 540.0,522.0 540.0,536" class="line" marker-end="url(#arrow)"/>
+  <rect x="250" y="90" width="260" height="80" rx="8" stroke-width="1.5" class="bin"/>
   <text x="380.0" y="120" class="name" text-anchor="middle">asd</text>
   <text x="380.0" y="140" class="desc" text-anchor="middle">command line</text>
   <text x="380.0" y="158" class="ext" text-anchor="middle">clap</text>
-  <rect x="250" y="230" width="260" height="84" rx="8" stroke-width="1.5" class="native"/>
-  <text x="380.0" y="260" class="name" text-anchor="middle">asd-store</text>
-  <text x="380.0" y="280" class="desc" text-anchor="middle">items, events, claims, sync</text>
-  <text x="380.0" y="298" class="ext" text-anchor="middle">doltlite or rusqlite</text>
-  <rect x="90" y="370" width="260" height="84" rx="8" stroke-width="1.5" class="native"/>
-  <text x="220.0" y="400" class="name" text-anchor="middle">asd-check</text>
-  <text x="220.0" y="420" class="desc" text-anchor="middle">runs approved checks</text>
-  <text x="220.0" y="438" class="ext" text-anchor="middle">sha2 · regex</text>
-  <rect x="410" y="370" width="260" height="84" rx="8" stroke-width="1.5" class="wasm"/>
-  <text x="540.0" y="408" class="name" text-anchor="middle">asd-core</text>
-  <text x="540.0" y="428" class="desc" text-anchor="middle">rules, with no I/O</text>
+  <rect x="250" y="202" width="260" height="80" rx="8" stroke-width="1.5" class="native"/>
+  <text x="380.0" y="240" class="name" text-anchor="middle">asd-ops</text>
+  <text x="380.0" y="260" class="desc" text-anchor="middle">what each command does</text>
+  <rect x="250" y="314" width="260" height="80" rx="8" stroke-width="1.5" class="native"/>
+  <text x="380.0" y="344" class="name" text-anchor="middle">asd-knowledge</text>
+  <text x="380.0" y="364" class="desc" text-anchor="middle">recall, lessons, one graph</text>
+  <text x="380.0" y="382" class="ext" text-anchor="middle">akb · oxigraph</text>
+  <rect x="250" y="426" width="260" height="80" rx="8" stroke-width="1.5" class="native"/>
+  <text x="380.0" y="456" class="name" text-anchor="middle">asd-store</text>
+  <text x="380.0" y="476" class="desc" text-anchor="middle">items, events, claims, sync</text>
+  <text x="380.0" y="494" class="ext" text-anchor="middle">doltlite or rusqlite</text>
+  <rect x="90" y="538" width="260" height="80" rx="8" stroke-width="1.5" class="native"/>
+  <text x="220.0" y="568" class="name" text-anchor="middle">asd-check</text>
+  <text x="220.0" y="588" class="desc" text-anchor="middle">runs approved checks</text>
+  <text x="220.0" y="606" class="ext" text-anchor="middle">sha2 · regex</text>
+  <rect x="410" y="538" width="260" height="80" rx="8" stroke-width="1.5" class="wasm"/>
+  <text x="540.0" y="576" class="name" text-anchor="middle">asd-core</text>
+  <text x="540.0" y="596" class="desc" text-anchor="middle">rules, with no I/O</text>
 </svg>

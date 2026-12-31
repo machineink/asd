@@ -1,0 +1,36 @@
+[package]
+name = "asd-knowledge"
+description = "What a project knows, for asd: recall, lessons and one graph with live work, on akb bundles."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+# akb is not on crates.io, so neither is this.
+publish = false
+
+[features]
+default = ["doltlite"]
+doltlite = ["asd-store/doltlite"]
+sqlite = ["asd-store/sqlite"]
+
+[dependencies]
+akb-aixf.workspace = true
+akb-memory.workspace = true
+akb-okf.workspace = true
+akb-ontology.workspace = true
+akb-rdf.workspace = true
+asd-check.workspace = true
+asd-core.workspace = true
+asd-store.workspace = true
+oxrdf.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

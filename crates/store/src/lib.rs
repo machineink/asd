@@ -8,6 +8,7 @@ mod claims;
 mod db;
 mod exchange;
 mod manifest;
+mod outbox;
 pub mod schema;
 mod sync;
 mod tree;
@@ -26,6 +27,7 @@ pub use claims::Claim;
 pub use db::{Db, Val, check_engine, hold_writes};
 pub use exchange::ImportReport;
 pub use manifest::{Applied, Change, Entry, PlanReport};
+pub use outbox::Pending;
 pub use sync::{Conflict, Side, SyncReport};
 pub use tree::{Plan, PlanItem};
 

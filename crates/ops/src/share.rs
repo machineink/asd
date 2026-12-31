@@ -1,17 +1,16 @@
 //! Sync, conflicts, import and export.
 
-use crate::cli::ExportFormat;
-use crate::out::{CmdResult, Fail, emit, line, print};
 use crate::project::{Project, now};
-use asd_store::{Side, Store};
+use crate::{Fail, Out, Reply, emit, graph, line};
+use asd_store::{Side, Store, StoreError};
 use serde_json::json;
 use std::{
     fs::File,
-    io::{BufReader, BufWriter, Write},
+    io::{BufRead, BufWriter, Write},
     path::Path,
 };
 
-pub fn sync(p: Project, remote: Option<&str>) -> CmdResult {
+pub fn sync(p: Project, remote: Option<&str>) -> Out {
     let store = match remote {
         Some(url) => {
             // Joining may replace an empty database, so nothing else may hold it open.
@@ -38,7 +37,7 @@ pub fn sync(p: Project, remote: Option<&str>) -> CmdResult {
     })
 }
 
-pub fn conflicts(p: &Project) -> CmdResult {
+pub fn conflicts(p: &Project) -> Out {
     let c = p.store.conflicts()?;
     emit(&json!({"conflicts": c}), || {
         if c.is_empty() {
@@ -59,7 +58,7 @@ pub fn conflicts(p: &Project) -> CmdResult {
             .join("\n")
     })
 }
-pub fn resolve(p: &Project, id: &str, ours: bool) -> CmdResult {
+pub fn resolve(p: &Project, id: &str, ours: bool) -> Out {
     let side = if ours { Side::Ours } else { Side::Theirs };
     p.store.resolve(id, side, &p.actor)?;
     emit(&json!({"id": id, "keep": side}), || {
@@ -70,14 +69,8 @@ pub fn resolve(p: &Project, id: &str, ours: bool) -> CmdResult {
     })
 }
 
-pub fn import_beads(p: &Project, file: &Path) -> CmdResult {
-    let r = if file == Path::new("-") {
-        p.store
-            .import_beads(std::io::stdin().lock(), now(), &p.actor)?
-    } else {
-        let f = File::open(file).map_err(|e| Fail::io(format!("{}: {e}", file.display())))?;
-        p.store.import_beads(BufReader::new(f), now(), &p.actor)?
-    };
+pub fn import_beads(p: &Project, from: impl BufRead) -> Out {
+    let r = p.store.import_beads(from, now(), &p.actor)?;
     p.tidy();
     let skipped: Vec<_> = r
         .skipped
@@ -97,16 +90,38 @@ pub fn import_beads(p: &Project, file: &Path) -> CmdResult {
     })
 }
 
-pub fn export(p: &Project, format: ExportFormat, out: Option<&Path>) -> CmdResult {
+/// What an export is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// Every record. `asd doctor --fix` can restore it.
+    Jsonl,
+    /// Issues for `bd import`.
+    Beads,
+    /// Work in the `asd:` ontology.
+    Turtle,
+}
+
+pub fn export(p: &Project, format: Format, out: Option<&Path>) -> Out {
+    let turtle = match format {
+        Format::Turtle => Some(graph::turtle(p)?),
+        _ => None,
+    };
     let write = |w: &mut dyn Write| match format {
-        ExportFormat::Jsonl => p.store.export(w),
-        ExportFormat::Beads => p.store.export_beads(w),
+        Format::Jsonl => p.store.export(w),
+        Format::Beads => p.store.export_beads(w),
+        Format::Turtle => {
+            let text = turtle.as_deref().unwrap_or_default();
+            let n = p.store.items()?.len();
+            w.write_all(text.as_bytes())
+                .map(|()| n)
+                .map_err(|e| StoreError::Sql(e.to_string()))
+        }
     };
     let Some(path) = out else {
         // Collected first, so a failure part way never looks like a complete export.
         let mut buf = vec![];
         write(&mut buf)?;
-        return print(&String::from_utf8_lossy(&buf));
+        return Ok(Reply::raw(String::from_utf8_lossy(&buf)));
     };
     let io = |e: std::io::Error| Fail::io(format!("{}: {e}", path.display()));
     if let Some(d) = path.parent().filter(|d| !d.as_os_str().is_empty()) {

@@ -1,0 +1,32 @@
+[package]
+name = "asd-ops"
+description = "What each asd command does, shared by the command line and the MCP server."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+# akb is not on crates.io, so neither is this.
+publish = false
+
+[features]
+default = ["doltlite"]
+doltlite = ["asd-knowledge/doltlite"]
+sqlite = ["asd-knowledge/sqlite"]
+
+[dependencies]
+asd-check.workspace = true
+asd-core.workspace = true
+asd-knowledge.workspace = true
+asd-store.workspace = true
+getrandom.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+shlex.workspace = true
+toml.workspace = true

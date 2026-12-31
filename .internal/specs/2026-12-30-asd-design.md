@@ -227,10 +227,12 @@ Commands are short, never prompt an agent, and never open an editor.
 | `asd close <id>` | Closes with evidence; `--learned` records knowledge |
 | `asd accept <id>` | Accepts a mission or campaign; person only |
 | `asd learn` | Records knowledge without closing anything |
+| `asd knowledge init, status` | Creates or adopts a bundle; shows what is known and what is waiting |
+| `asd query` | Answers SPARQL over live work and knowledge |
 | `asd status [ID]` | Shows progress, blockers and service levels |
 | `asd slo`, `asd sla` | Defines and reports commitments |
 | `asd sync`, `asd conflict` | Shares work and resolves conflicts |
-| `asd import beads`, `asd export` | Exchanges JSONL |
+| `asd import beads`, `asd export` | Exchanges JSONL; `--format turtle` writes RDF |
 | `asd mcp` | Starts the stdio MCP server; the web and HTTP server is the separate asd-server binary |
 | `asd setup pi` | Shows the Pi setup changes; `--write` applies them |
 | `asd doctor` | Finds and repairs problems |
@@ -308,7 +310,7 @@ no
 | Kind | Passes when |
 | --- | --- |
 | `command` | A program exits with the expected code within its time limit |
-| `knowledge` | `akb validate` reports no errors for the bundle |
+| `knowledge` | akb finds no errors in the bundle, every link leads somewhere and every class exists |
 | `metric` | A stated service level is within target |
 | `manual` | A named person approves it |
 
@@ -326,19 +328,20 @@ no
 
 | Moment | What happens |
 | --- | --- |
-| `asd prime` | Searches akb with the mission, goal and task text, and adds the best current matches with their trust tier |
-| `asd close --learned` | Writes a memory with the item, commit and check result as sources |
+| `asd prime` | Searches the bundle with the task’s text, and adds up to five good matches with their author and trust tier; none if nothing fits |
+| `asd close --learned` | Writes a lesson with the item and commit as sources |
 | `asd learn --contradicts <ref>` | Opens a contradiction in akb and leaves both claims in place |
 | Mission accepted | Writes one summary concept: intent, outcome, goals met, links to what was learned |
 | Task or note created | Nothing goes to akb |
 
 ### Rules
 
-- Before writing, `asd` shows similar memories. The agent updates or links to one instead of adding a duplicate.
+- `asd learn` refuses a lesson that says nearly the same as another, unless told to go on. `asd close --learned` never blocks, but names the similar one.
 - `asd` always writes as `agent:` or `process:`. Only a person using akb can mark knowledge as human-reviewed.
 - Knowledge writes take a lock on the bundle. akb’s log update reads and rewrites the whole file, so two agents writing together could lose an entry.
-- The work database and the bundle cannot share a transaction. The write is queued in `knowledge_outbox` with the close, then sent. The next command or `asd doctor` retries anything left over.
-- Each queued write has a fixed memory ID, so a retry cannot create a second copy.
+- The work database and the bundle cannot share a transaction. The lesson waits in an outbox in `local.db`, is held until the item closes, then sent. The next command that writes, or `asd doctor --fix`, sends anything left over. The link to it is a `learned` event on the item.
+- Each lesson’s ID comes from its item and its words, so a retry cannot create a second copy.
+- The project’s ontology, `asd:`, describes work and knowledge in the same terms. Tests keep it equal to the code. `asd query` answers SPARQL over both.
 
 ## MCP server
 

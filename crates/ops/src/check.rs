@@ -1,30 +1,38 @@
 //! Goal checks: add, run, answer and list.
 
-use crate::out::{CmdResult, Fail, clean, emit, exit, line};
-use crate::person;
-use crate::plan::command_check;
+use crate::plan::{command_check, knowledge_check};
 use crate::project::{Project, now};
 use crate::view::check_json;
-use asd_check::{CheckSpec, ManualSpec, Outcome, secrets};
+use crate::{Fail, Out, clean, emit, exit, line};
+use asd_check::{CheckSpec, KnowledgeSpec, ManualSpec, Outcome, secrets};
+use asd_knowledge::Bundle;
 use asd_store::{CheckState, RunRecord, StoreError, Tree};
 use serde_json::{Value, json};
 
 /// Most output shown for one check.
 const SHOWN: usize = 4000;
 
-pub fn add(
-    p: &Project,
-    goal: &str,
-    command: Option<&str>,
-    manual: Option<String>,
-    expect: i32,
-    timeout: &str,
-    optional: bool,
-) -> CmdResult {
-    let spec = match (command, manual) {
-        (Some(c), _) => command_check(c, expect, timeout)?,
-        (None, Some(manual)) => CheckSpec::Manual(ManualSpec { manual }),
-        (None, None) => return Err(Fail::usage("give --command or --manual")),
+/// What a new check looks at.
+#[derive(Debug, Clone)]
+pub enum What {
+    Command {
+        line: String,
+        expect: i32,
+        timeout: String,
+    },
+    Manual(String),
+    Knowledge(String),
+}
+
+pub fn add(p: &Project, goal: &str, what: What, optional: bool) -> Out {
+    let spec = match what {
+        What::Command {
+            line,
+            expect,
+            timeout,
+        } => command_check(&line, expect, &timeout)?,
+        What::Manual(manual) => CheckSpec::Manual(ManualSpec { manual }),
+        What::Knowledge(path) => knowledge_check(&path)?,
     };
     let c = p.store.add_check(goal, &spec, !optional, now(), &p.actor)?;
     p.tidy();
@@ -35,6 +43,22 @@ pub fn add(
             c.id
         )
     })
+}
+
+/// Check a bundle now. A bundle that cannot be read has not passed.
+fn knowledge(p: &Project, spec: &KnowledgeSpec) -> asd_check::Run {
+    let start = std::time::Instant::now();
+    let r = p
+        .inside(spec.knowledge.as_ref())
+        .and_then(|root| Ok(Bundle::open(&root)?.check(now())?));
+    let (ok, output) = r.unwrap_or_else(|e| (false, e.message));
+    asd_check::Run {
+        outcome: if ok { Outcome::Passed } else { Outcome::Failed },
+        exit_code: None,
+        duration: start.elapsed(),
+        output_hash: asd_check::output_hash(&output),
+        output,
+    }
 }
 
 /// The last part of the output with secrets removed, cut at a character.
@@ -48,7 +72,7 @@ fn tail(s: &str) -> String {
     s[at..].to_string()
 }
 
-pub fn run(p: &Project, goal: &str, only: &[String]) -> CmdResult {
+pub fn run(p: &Project, goal: &str, only: &[String]) -> Out {
     let defs = p.store.checks(goal)?;
     if defs.is_empty() {
         p.store.item(goal)?;
@@ -60,17 +84,20 @@ pub fn run(p: &Project, goal: &str, only: &[String]) -> CmdResult {
     let chosen = |id: &String| only.is_empty() || only.contains(id);
     // Refuse before running any, so results are never half there for want of approval.
     for d in defs.iter().filter(|d| chosen(&d.id)) {
-        if matches!(d.spec, CheckSpec::Command(_)) && !p.store.is_approved(&d.hash)? {
+        if !matches!(d.spec, CheckSpec::Manual(_)) && !p.store.is_approved(&d.hash)? {
             return Err(asd_check::CheckError::NotApproved(d.id.clone()).into());
         }
     }
     let mut runs: Vec<(String, Value)> = vec![];
     for d in defs.iter().filter(|d| chosen(&d.id)) {
-        let CheckSpec::Command(spec) = &d.spec else {
-            continue;
-        };
         let before = p.tree();
-        let r = asd_check::run(spec, &p.top, |h| p.store.is_approved(h).unwrap_or(false))?;
+        let r = match &d.spec {
+            CheckSpec::Manual(_) => continue,
+            CheckSpec::Knowledge(spec) => knowledge(p, spec),
+            CheckSpec::Command(spec) => {
+                asd_check::run(spec, &p.top, |h| p.store.is_approved(h).unwrap_or(false))?
+            }
+        };
         let after = p.tree();
         // If the code moved while the check ran, the result describes neither version.
         let tree = Tree {
@@ -131,44 +158,11 @@ pub fn run(p: &Project, goal: &str, only: &[String]) -> CmdResult {
         } else {
             "The goal is not met yet."
         }
-    })?;
-    Ok(if failed { exit::CHECK } else { exit::OK })
-}
-
-pub fn pass(p: &Project, goal: &str, check: &str) -> CmdResult {
-    person::require(&p.actor, "answering a manual check")?;
-    let d = p
-        .store
-        .checks(goal)?
-        .into_iter()
-        .find(|d| d.id == check)
-        .ok_or_else(|| StoreError::NotFound(format!("check {check}")))?;
-    let CheckSpec::Manual(m) = &d.spec else {
-        return Err(Fail::rule(format!(
-            "{check} is a command; use asd check run"
-        )));
-    };
-    person::confirm(
-        &format!("{}\nConfirm this is true.", line(&m.manual)),
-        check,
-    )?;
-    let r = RunRecord {
-        check: d.id.clone(),
-        hash: d.hash.clone(),
-        tree: p.tree(),
-        outcome: "passed".into(),
-        exit_code: None,
-        duration_ms: 0,
-        output_hash: String::new(),
-    };
-    p.store.record_run(&r, now(), &p.actor)?;
-    p.tidy();
-    emit(&json!({"check": d.id, "outcome": "passed"}), || {
-        format!("Recorded for {goal}")
     })
+    .map(|r| r.exit(if failed { exit::CHECK } else { exit::OK }))
 }
 
-pub fn list(p: &Project, goal: &str) -> CmdResult {
+pub fn list(p: &Project, goal: &str) -> Out {
     p.store.item(goal)?;
     let tree = p.tree();
     let mut checks = vec![];
