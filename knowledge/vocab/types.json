@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "values": [
+    {
+      "name": "CLI Command",
+      "definition": "A command, or group of commands, of the asd command line.",
+      "count": 8,
+      "class": "asd:CliCommand"
+    },
+    {
+      "name": "Check Kind",
+      "definition": "A goal's check (check_def): kind, definition, required flag and content hash. A goal is met when the latest run of every required check passed this exact definition on the current commit with nothing uncommitted.",
+      "count": 4,
+      "class": "asd:Check"
+    },
+    {
+      "name": "Component",
+      "definition": "A crate or binary of the asd workspace.",
+      "count": 8,
+      "class": "asd:Component"
+    },
+    {
+      "name": "Decision",
+      "definition": "A recorded choice with its reason, or an open decision still to make.",
+      "count": 14,
+      "class": "asd:DesignDecision"
+    },
+    {
+      "name": "Delivery Phase",
+      "definition": "A stage of asd's own delivery that ends with something usable and an exit test.",
+      "count": 6,
+      "class": "asd:DeliveryPhase"
+    },
+    {
+      "name": "Domain Concept",
+      "definition": "A domain concept of asd that is not itself a stored record class.",
+      "count": 18,
+      "class": "asd:Term"
+    },
+    {
+      "name": "Exit Code",
+      "definition": "A stable process exit status (0-6); 0 to 4 match akb.",
+      "count": 1,
+      "class": "asd:ExitCode"
+    },
+    {
+      "name": "External System",
+      "definition": "Software asd builds on or interoperates with: DoltLite, SQLite, beads, akb, Pi, git, DuckDB.",
+      "count": 5,
+      "class": "asd:ExternalSystem"
+    },
+    {
+      "name": "Failure Mode",
+      "definition": "A way asd can fail, and how it behaves when it does.",
+      "count": 1,
+      "class": "asd:FailureMode"
+    },
+    {
+      "name": "Interface",
+      "definition": "A way to drive asd: CLI, MCP server, web view, harness extension.",
+      "count": 3,
+      "class": "asd:Interface"
+    },
+    {
+      "name": "Invariant",
+      "definition": "A rule that must always hold in the implementation.",
+      "count": 8,
+      "class": "asd:Invariant"
+    },
+    {
+      "name": "Known Limit",
+      "definition": "A measure against a named risk, or a stated known limit of one.",
+      "count": 2,
+      "class": "asd:SecurityControl"
+    },
+    {
+      "name": "Metric",
+      "definition": "A measure calculated from the event log.",
+      "count": 2,
+      "class": "asd:Metric"
+    },
+    {
+      "name": "Playbook",
+      "definition": "A repeatable sequence of steps by people or agents.",
+      "count": 6,
+      "class": "asd:Workflow"
+    },
+    {
+      "name": "Project File",
+      "definition": "A file under .asd/: config.toml, work.db, local.db or export/.",
+      "count": 3,
+      "class": "asd:ProjectFile"
+    },
+    {
+      "name": "Reference",
+      "definition": "A set of concepts, optionally including statements about semantic relationships between those concepts.",
+      "count": 1,
+      "class": "skos:ConceptScheme"
+    },
+    {
+      "name": "Risk",
+      "definition": "Something that could go wrong for the project, with its response.",
+      "count": 6,
+      "class": "asd:Risk"
+    },
+    {
+      "name": "Security Control",
+      "definition": "A measure against a named risk, or a stated known limit of one.",
+      "count": 5,
+      "class": "asd:SecurityControl"
+    },
+    {
+      "name": "Software Application",
+      "definition": "1 concept(s) of type Software Application in this bundle.",
+      "count": 1,
+      "class": "asd:Application"
+    },
+    {
+      "name": "Storage Engine",
+      "definition": "DoltLite (default, versioned, mergeable) or plain SQLite (fallback, no sync). Chosen at build time; one binary holds one.",
+      "count": 2,
+      "class": "asd:StorageEngine"
+    },
+    {
+      "name": "Table",
+      "definition": "A SQL table in work.db or local.db.",
+      "count": 10,
+      "class": "asd:DataTable"
+    },
+    {
+      "name": "Work Item Kind",
+      "definition": "One of the five kinds of work item. Each kind answers a different question and has its own closing rule. The kind classes (asd:Campaign, asd:Mission, asd:Goal, asd:Task, asd:Bug) are also individuals of this class (OWL 2 punning).",
+      "count": 5,
+      "class": "asd:WorkItemKind"
+    }
+  ]
+}

@@ -1,0 +1,398 @@
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix schema:  <https://schema.org/> .
+@prefix asd:     <https://github.com/machineink/asd/ontology#> .
+
+# ---------------------------------------------------------------------------
+# asd ontology: the domain of agentic software delivery, as built in phase 1
+# and specified for later phases. Source of truth: crates/core (kinds, states,
+# actions), crates/store/src/schema.rs (tables) and the design specification.
+# ---------------------------------------------------------------------------
+
+<https://github.com/machineink/asd/ontology>
+    a owl:Ontology ;
+    dcterms:title "asd ontology" ;
+    rdfs:label "asd ontology" ;
+    dcterms:description "Classes and properties for asd (agentic software delivery): work items, lifecycle states, actions, checks, claims, actors, events, storage, components and the delivery plan of the asd project itself." ;
+    dcterms:license <https://www.apache.org/licenses/LICENSE-2.0> ;
+    owl:versionInfo "0.1.0" .
+
+# =========================================================================
+# 1. Work model
+# =========================================================================
+
+asd:WorkItem a owl:Class ;
+    rdfs:label "Work item" ;
+    rdfs:comment "One stored item of work: a campaign, mission, goal, task or bug. Stored as a row of the `item` table with an ID, kind, optional parent, title, body, state, priority (0-4), optional severity and owner, and timestamps." ;
+    rdfs:subClassOf prov:Entity .
+
+asd:WorkItemKind a owl:Class ;
+    rdfs:label "Work item kind" ;
+    rdfs:comment "One of the five kinds of work item. Each kind answers a different question and has its own closing rule. The kind classes (asd:Campaign, asd:Mission, asd:Goal, asd:Task, asd:Bug) are also individuals of this class (OWL 2 punning)." ;
+    rdfs:subClassOf skos:Concept .
+
+asd:Campaign a owl:Class , asd:WorkItemKind ;
+    rdfs:label "Campaign" ;
+    skos:notation "campaign" ;
+    rdfs:comment "Answers: why are we doing this? Top of the hierarchy, starts as a draft, and closes when a person accepts it with every mission closed or cancelled." ;
+    rdfs:subClassOf asd:WorkItem , asd:PlanLevelItem .
+
+asd:Mission a owl:Class , asd:WorkItemKind ;
+    rdfs:label "Mission" ;
+    skos:notation "mission" ;
+    rdfs:comment "Answers: what will we deliver? Belongs to at most one campaign (may stand alone). Starts as a draft, may wait, and closes when a person accepts it with every goal met or cancelled." ;
+    rdfs:subClassOf asd:WorkItem , asd:PlanLevelItem .
+
+asd:Goal a owl:Class , asd:WorkItemKind ;
+    rdfs:label "Goal" ;
+    skos:notation "goal" ;
+    rdfs:comment "Answers: what must be true? Belongs to exactly one mission and has checks. Closes only when every required check has passed on the current commit with nothing uncommitted." ;
+    rdfs:subClassOf asd:WorkItem , asd:PlanLevelItem .
+
+asd:Task a owl:Class , asd:WorkItemKind ;
+    rdfs:label "Task" ;
+    skos:notation "task" ;
+    rdfs:comment "Answers: what does an agent do next? Belongs to exactly one goal, starts open, is claimable, and closes when its claim holder closes it with evidence." ;
+    rdfs:subClassOf asd:WorkItem , asd:ClaimableItem .
+
+asd:Bug a owl:Class , asd:WorkItemKind ;
+    rdfs:label "Bug" ;
+    skos:notation "bug" ;
+    rdfs:comment "Answers: what is broken? Sits under a goal, a mission or nothing, has a severity (P0-P4), is claimable, and may link to its cause with caused-by." ;
+    rdfs:subClassOf asd:WorkItem , asd:ClaimableItem .
+
+asd:PlanLevelItem a owl:Class ;
+    rdfs:label "Plan-level item" ;
+    rdfs:comment "Campaigns, missions and goals: planned by people, created as drafts, opened only by a person's approval, and never claimed." ;
+    rdfs:subClassOf asd:WorkItem .
+
+asd:ClaimableItem a owl:Class ;
+    rdfs:label "Claimable item" ;
+    rdfs:comment "Tasks and bugs: the only kinds an actor can claim. They start open and close only from in_progress, by the claim holder." ;
+    rdfs:subClassOf asd:WorkItem .
+
+asd:Priority a owl:Class ;
+    rdfs:label "Priority" ;
+    rdfs:comment "An integer from 0 (critical) to 4 (backlog); 2 by default. Ready work is ordered by priority, then age, then ID." .
+
+asd:Severity a owl:Class ;
+    rdfs:label "Severity" ;
+    rdfs:comment "How bad a bug is, P0 (critical) to P4. Required for bugs." .
+
+asd:ItemId a owl:Class ;
+    rdfs:label "Item identifier" ;
+    rdfs:comment "A kind prefix (c, m, g, t, b), a hyphen and a random base-32 suffix of 5 to 12 characters, such as m-7k2qd. Random IDs let clones create items without colliding." .
+
+asd:Plan a owl:Class ;
+    rdfs:label "Plan file" ;
+    rdfs:comment "A TOML or JSON file of plan items applied with `asd plan apply`: every item is created, or none. Items reference each other by key or by existing ID." ;
+    rdfs:subClassOf prov:Plan .
+
+# ---- Hierarchy and dependencies -------------------------------------------
+
+asd:hasParent a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "has parent" ;
+    rdfs:comment "The item this one sits under: mission->campaign, goal->mission, task->goal, bug->goal or mission. At most one parent." ;
+    rdfs:domain asd:WorkItem ;
+    rdfs:range asd:WorkItem .
+
+asd:dependsOn a owl:ObjectProperty ;
+    rdfs:label "dependency link" ;
+    rdfs:comment "Any typed link between two items, stored in the `dep` table." ;
+    rdfs:domain asd:WorkItem ;
+    rdfs:range asd:WorkItem .
+
+asd:DependencyType a owl:Class ;
+    rdfs:label "Dependency type" ;
+    rdfs:comment "The type of a dependency link: blocks, relates-to, caused-by, discovered-from or supersedes. Only blocks affects readiness." ;
+    rdfs:subClassOf skos:Concept .
+
+asd:blocks a owl:ObjectProperty , asd:DependencyType ;
+    rdfs:subPropertyOf asd:dependsOn ;
+    rdfs:label "blocks" ;
+    skos:notation "blocks" ;
+    rdfs:comment "The subject must finish (close or cancel) before the object is ready. A cycle of blocks links is rejected, including across a sync merge." .
+
+asd:relatesTo a owl:ObjectProperty , owl:SymmetricProperty , asd:DependencyType ;
+    rdfs:subPropertyOf asd:dependsOn ;
+    rdfs:label "relates-to" ;
+    skos:notation "relates-to" ;
+    rdfs:comment "Informational association; does not affect readiness." .
+
+asd:causedBy a owl:ObjectProperty , asd:DependencyType ;
+    rdfs:subPropertyOf asd:dependsOn ;
+    rdfs:label "caused-by" ;
+    skos:notation "caused-by" ;
+    rdfs:comment "A bug was caused by the object (a task or bug)." ;
+    rdfs:domain asd:Bug .
+
+asd:discoveredFrom a owl:ObjectProperty , asd:DependencyType ;
+    rdfs:subPropertyOf asd:dependsOn ;
+    rdfs:label "discovered-from" ;
+    skos:notation "discovered-from" ;
+    rdfs:comment "The subject was found while working on the object." .
+
+asd:supersedes a owl:ObjectProperty , asd:DependencyType ;
+    rdfs:subPropertyOf asd:dependsOn ;
+    rdfs:label "supersedes" ;
+    skos:notation "supersedes" ;
+    rdfs:comment "The subject replaces the object." .
+
+# ---- Item data -------------------------------------------------------------
+
+asd:title a owl:DatatypeProperty ; rdfs:label "title" ; rdfs:domain asd:WorkItem ; rdfs:range xsd:string ;
+    rdfs:comment "Required; at most 500 bytes; scanned for secrets." .
+asd:body a owl:DatatypeProperty ; rdfs:label "body" ; rdfs:domain asd:WorkItem ; rdfs:range xsd:string ;
+    rdfs:comment "Markdown: intent, deliverable, outcome or definition of done. At most 16 KB; scanned for secrets." .
+asd:priority a owl:DatatypeProperty ; rdfs:label "priority" ; rdfs:domain asd:WorkItem ; rdfs:range xsd:integer .
+asd:severity a owl:DatatypeProperty ; rdfs:label "severity" ; rdfs:domain asd:WorkItem ; rdfs:range xsd:string .
+asd:owner a owl:DatatypeProperty ; rdfs:label "owner" ; rdfs:domain asd:WorkItem ; rdfs:range xsd:string .
+asd:createdAt a owl:DatatypeProperty ; rdfs:label "created at" ; rdfs:range xsd:integer ;
+    rdfs:comment "Unix milliseconds." .
+asd:updatedAt a owl:DatatypeProperty ; rdfs:label "updated at" ; rdfs:range xsd:integer ;
+    rdfs:comment "Unix milliseconds. In a sync conflict, the later value is taken automatically." .
+asd:closedAt a owl:DatatypeProperty ; rdfs:label "closed at" ; rdfs:range xsd:integer .
+
+# =========================================================================
+# 2. Lifecycle: states and actions (crates/core/src/state.rs)
+# =========================================================================
+
+asd:State a owl:Class ;
+    rdfs:label "Lifecycle state" ;
+    rdfs:comment "A stored state of a work item. Blocked is derived from dependencies and never stored." ;
+    rdfs:subClassOf skos:Concept ;
+    owl:oneOf ( asd:draft asd:open asd:in_progress asd:waiting asd:closed asd:cancelled ) .
+
+asd:inState a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "in state" ; rdfs:domain asd:WorkItem ; rdfs:range asd:State .
+
+asd:draft a owl:NamedIndividual , asd:State ; rdfs:label "draft" ; skos:notation "draft" ;
+    rdfs:comment "Being planned (campaign, mission, goal). Its tasks are not ready." .
+asd:open a owl:NamedIndividual , asd:State ; rdfs:label "open" ; skos:notation "open" ;
+    rdfs:comment "Approved and available (all kinds)." .
+asd:in_progress a owl:NamedIndividual , asd:State ; rdfs:label "in_progress" ; skos:notation "in_progress" ;
+    rdfs:comment "Claimed by an actor (task, bug)." .
+asd:waiting a owl:NamedIndividual , asd:State ; rdfs:label "waiting" ; skos:notation "waiting" ;
+    rdfs:comment "Needs something external, with a reason (task, bug, mission)." .
+asd:closed a owl:NamedIndividual , asd:State ; rdfs:label "closed" ; skos:notation "closed" ;
+    rdfs:comment "Done, met or accepted. A done state." .
+asd:cancelled a owl:NamedIndividual , asd:State ; rdfs:label "cancelled" ; skos:notation "cancelled" ;
+    rdfs:comment "Dropped, with a reason. A done state; cancelled goals do not count toward progress." .
+
+asd:Action a owl:Class ;
+    rdfs:label "Action" ;
+    rdfs:comment "What a caller asks of the state machine. `state::step(kind, from, action)` is the only definition of which state follows; leases, checks and persons are enforced by the store." ;
+    rdfs:subClassOf skos:Concept ;
+    owl:oneOf ( asd:approve asd:claim asd:release asd:wait asd:resume asd:close asd:cancel asd:reopen asd:redraft ) .
+
+asd:fromState a owl:ObjectProperty ; rdfs:label "from state" ; rdfs:domain asd:Action ; rdfs:range asd:State .
+asd:toState a owl:ObjectProperty ; rdfs:label "to state" ; rdfs:domain asd:Action ; rdfs:range asd:State .
+asd:appliesToKind a owl:ObjectProperty ; rdfs:label "applies to kind" ; rdfs:range asd:WorkItemKind .
+asd:requiresPerson a owl:DatatypeProperty ; rdfs:label "requires a person" ; rdfs:range xsd:boolean .
+
+asd:approve a owl:NamedIndividual , asd:Action ; rdfs:label "approve" ;
+    asd:fromState asd:draft ; asd:toState asd:open ; asd:requiresPerson true ;
+    asd:appliesToKind asd:Campaign , asd:Mission , asd:Goal .
+asd:claim a owl:NamedIndividual , asd:Action ; rdfs:label "claim" ;
+    asd:fromState asd:open , asd:in_progress ; asd:toState asd:in_progress ;
+    asd:appliesToKind asd:Task , asd:Bug ;
+    rdfs:comment "From in_progress only to take over an expired lease." .
+asd:release a owl:NamedIndividual , asd:Action ; rdfs:label "release" ;
+    asd:fromState asd:in_progress ; asd:toState asd:open ; asd:appliesToKind asd:Task , asd:Bug .
+asd:wait a owl:NamedIndividual , asd:Action ; rdfs:label "wait" ;
+    asd:fromState asd:open , asd:in_progress ; asd:toState asd:waiting ;
+    asd:appliesToKind asd:Task , asd:Bug , asd:Mission .
+asd:resume a owl:NamedIndividual , asd:Action ; rdfs:label "resume" ;
+    asd:fromState asd:waiting ; asd:toState asd:open .
+asd:close a owl:NamedIndividual , asd:Action ; rdfs:label "close" ; asd:toState asd:closed ;
+    rdfs:comment "Tasks and bugs close from in_progress with the lease token; plan-level items close from open (goals by passing checks, missions and campaigns by a person's acceptance)." .
+asd:cancel a owl:NamedIndividual , asd:Action ; rdfs:label "cancel" ; asd:toState asd:cancelled ;
+    rdfs:comment "From any state that is not done." .
+asd:reopen a owl:NamedIndividual , asd:Action ; rdfs:label "reopen" ; asd:fromState asd:closed , asd:cancelled ; asd:toState asd:open ;
+    rdfs:comment "Recorded, and counts as rework." .
+asd:redraft a owl:NamedIndividual , asd:Action ; rdfs:label "redraft" ;
+    asd:fromState asd:open ; asd:toState asd:draft ; asd:appliesToKind asd:Goal ;
+    rdfs:comment "An approved goal whose checks change goes back to draft until a person approves again." .
+
+# =========================================================================
+# 3. Actors, claims and events
+# =========================================================================
+
+asd:Actor a owl:Class ;
+    rdfs:label "Actor" ;
+    rdfs:comment "Who is acting, named with a prefix: human:NAME, agent:NAME or process:NAME. Set with --actor or ASD_ACTOR." ;
+    rdfs:subClassOf prov:Agent .
+asd:Person a owl:Class ; rdfs:label "Person" ; rdfs:subClassOf asd:Actor , prov:Person ;
+    rdfs:comment "An actor named human:NAME. The CLI accepts that name only at a terminal; only a person may approve, accept, pass a manual check or force-release." .
+asd:Agent a owl:Class ; rdfs:label "Coding agent" ; rdfs:subClassOf asd:Actor , prov:SoftwareAgent ;
+    rdfs:comment "An actor named agent:NAME. Each parallel agent needs its own name." .
+asd:Process a owl:Class ; rdfs:label "Process" ; rdfs:subClassOf asd:Actor , prov:SoftwareAgent ;
+    rdfs:comment "An automated actor named process:NAME, such as CI." .
+
+asd:Claim a owl:Class ;
+    rdfs:label "Claim (lease)" ;
+    rdfs:comment "An exclusive, expiring lease on a task or bug, with a random token. Stored only in local.db; 15 minutes by default (claim_ttl). Updating or closing the item needs the token. An expired lease returns the item to ready." .
+asd:claims a owl:ObjectProperty ; rdfs:label "claims" ; rdfs:domain asd:Claim ; rdfs:range asd:ClaimableItem .
+asd:heldBy a owl:ObjectProperty ; rdfs:label "held by" ; rdfs:domain asd:Claim ; rdfs:range asd:Actor ;
+    rdfs:subPropertyOf prov:wasAttributedTo .
+asd:token a owl:DatatypeProperty ; rdfs:label "token" ; rdfs:domain asd:Claim ; rdfs:range xsd:string .
+asd:expiresAt a owl:DatatypeProperty ; rdfs:label "expires at" ; rdfs:domain asd:Claim ; rdfs:range xsd:integer .
+
+asd:Event a owl:Class ;
+    rdfs:label "Event" ;
+    rdfs:comment "One entry of the append-only event log: random ID, item, time, actor, type and JSON data. Written in the same transaction as the item change it records. The source for every metric." ;
+    rdfs:subClassOf prov:Activity .
+asd:about a owl:ObjectProperty ; rdfs:label "about item" ; rdfs:domain asd:Event ; rdfs:range asd:WorkItem .
+asd:byActor a owl:ObjectProperty ; rdfs:label "by actor" ; rdfs:domain asd:Event ; rdfs:range asd:Actor ;
+    rdfs:subPropertyOf prov:wasAssociatedWith .
+asd:eventType a owl:DatatypeProperty ; rdfs:label "event type" ; rdfs:domain asd:Event ; rdfs:range xsd:string ;
+    rdfs:comment "For example created, note, edit, a state action, forced, imported, caused-by, check-run, conflict-resolved." .
+
+asd:Note a owl:Class ; rdfs:label "Note" ; rdfs:subClassOf asd:Event ;
+    rdfs:comment "A progress note on an item, kept as an event so the next holder of an expired claim sees it." .
+
+# =========================================================================
+# 4. Checks
+# =========================================================================
+
+asd:Check a owl:Class ;
+    rdfs:label "Check" ;
+    rdfs:comment "A goal's check (check_def): kind, definition, required flag and content hash. A goal is met when the latest run of every required check passed this exact definition on the current commit with nothing uncommitted." .
+asd:CommandCheck a owl:Class ; rdfs:label "Command check" ; rdfs:subClassOf asd:Check ; skos:notation "command" ;
+    rdfs:comment "An argv list (never a shell string), expected exit code (0) and time limit (600 s). Runs in its own process group; output capped at the last 64 KB." .
+asd:ManualCheck a owl:Class ; rdfs:label "Manual check" ; rdfs:subClassOf asd:Check ; skos:notation "manual" ;
+    rdfs:comment "A question only a person can answer; passed with `asd check pass`." .
+asd:KnowledgeCheck a owl:Class ; rdfs:label "Knowledge check" ; rdfs:subClassOf asd:Check ; skos:notation "knowledge" ;
+    rdfs:comment "Planned: passes when `akb validate` reports no errors for the bundle." .
+asd:MetricCheck a owl:Class ; rdfs:label "Metric check" ; rdfs:subClassOf asd:Check ; skos:notation "metric" ;
+    rdfs:comment "Planned: passes when a stated service level is within target." .
+
+asd:hasCheck a owl:ObjectProperty ; rdfs:label "has check" ; rdfs:domain asd:Goal ; rdfs:range asd:Check .
+asd:required a owl:DatatypeProperty ; rdfs:label "required" ; rdfs:domain asd:Check ; rdfs:range xsd:boolean .
+asd:contentHash a owl:DatatypeProperty ; rdfs:label "content hash" ; rdfs:range xsd:string ;
+    rdfs:comment "sha256: over the canonical JSON of the definition. Recalculated every time, so a stored hash cannot disguise a different command." .
+
+asd:CheckRun a owl:Class ;
+    rdfs:label "Check run" ;
+    rdfs:comment "One result of a check (check_run): definition hash, commit (head), dirty flag, outcome, exit code, duration, output hash, actor, time." ;
+    rdfs:subClassOf prov:Activity .
+asd:runOf a owl:ObjectProperty ; rdfs:label "run of" ; rdfs:domain asd:CheckRun ; rdfs:range asd:Check .
+asd:onCommit a owl:DatatypeProperty ; rdfs:label "on commit" ; rdfs:domain asd:CheckRun ; rdfs:range xsd:string .
+asd:dirty a owl:DatatypeProperty ; rdfs:label "dirty" ; rdfs:domain asd:CheckRun ; rdfs:range xsd:boolean .
+
+asd:Outcome a owl:Class ; rdfs:label "Run outcome" ; rdfs:subClassOf skos:Concept ;
+    owl:oneOf ( asd:passed asd:failed asd:timed_out ) .
+asd:passed a owl:NamedIndividual , asd:Outcome ; rdfs:label "passed" .
+asd:failed a owl:NamedIndividual , asd:Outcome ; rdfs:label "failed" .
+asd:timed_out a owl:NamedIndividual , asd:Outcome ; rdfs:label "timed_out" .
+
+asd:CheckState a owl:Class ;
+    rdfs:label "Check state" ;
+    rdfs:comment "What the latest result says about a check now: passed, failed, stale, preliminary or not_run. Only passed counts toward closing a goal." ;
+    rdfs:subClassOf skos:Concept ;
+    owl:oneOf ( asd:check_passed asd:check_failed asd:check_stale asd:check_preliminary asd:check_not_run ) .
+asd:check_passed a owl:NamedIndividual , asd:CheckState ; rdfs:label "passed" ; skos:notation "passed" ;
+    rdfs:comment "Passed on this exact commit with nothing uncommitted." .
+asd:check_failed a owl:NamedIndividual , asd:CheckState ; rdfs:label "failed" ; skos:notation "failed" .
+asd:check_stale a owl:NamedIndividual , asd:CheckState ; rdfs:label "stale" ; skos:notation "stale" ;
+    rdfs:comment "Passed on another commit." .
+asd:check_preliminary a owl:NamedIndividual , asd:CheckState ; rdfs:label "preliminary" ; skos:notation "preliminary" ;
+    rdfs:comment "Passed with uncommitted changes then or now; guides the agent but cannot close the goal." .
+asd:check_not_run a owl:NamedIndividual , asd:CheckState ; rdfs:label "not_run" ; skos:notation "not_run" ;
+    rdfs:comment "This definition has never run." .
+
+asd:CheckApproval a owl:Class ;
+    rdfs:label "Check approval" ;
+    rdfs:comment "A person's trust in one check content hash on this machine (check_approval in local.db). Never syncs; any edit to the check removes it." .
+asd:approvesHash a owl:DatatypeProperty ; rdfs:label "approves hash" ; rdfs:domain asd:CheckApproval ; rdfs:range xsd:string .
+asd:approvedBy a owl:ObjectProperty ; rdfs:label "approved by" ; rdfs:range asd:Person .
+
+asd:Evidence a owl:Class ; rdfs:label "Evidence" ;
+    rdfs:comment "What the claim holder states when closing a task or bug (`asd close --evidence`)." .
+
+# =========================================================================
+# 5. Storage, sync and exchange
+# =========================================================================
+
+asd:Project a owl:Class ;
+    rdfs:label "asd project" ;
+    rdfs:comment "One repository's .asd directory, found beside git's common directory so every worktree shares one queue." .
+asd:ProjectFile a owl:Class ; rdfs:label "Project file" ;
+    rdfs:comment "A file under .asd/: config.toml, work.db, local.db or export/." .
+asd:Database a owl:Class ; rdfs:label "Database" ; rdfs:subClassOf asd:ProjectFile .
+asd:SharedDatabase a owl:Class ; rdfs:label "Shared database" ; rdfs:subClassOf asd:Database ;
+    rdfs:comment "work.db: items, links, events, checks and results. Shared between clones with asd sync." .
+asd:LocalDatabase a owl:Class ; rdfs:label "Local database" ; rdfs:subClassOf asd:Database ;
+    rdfs:comment "local.db: leases, check approvals, conflict choices and housekeeping. Never leaves the machine." .
+asd:DataTable a owl:Class ; rdfs:label "Data table" ;
+    rdfs:comment "A SQL table in work.db or local.db." .
+asd:inDatabase a owl:ObjectProperty ; rdfs:label "in database" ; rdfs:domain asd:DataTable ; rdfs:range asd:Database .
+
+asd:StorageEngine a owl:Class ; rdfs:label "Storage engine" ; rdfs:subClassOf asd:ExternalSystem ;
+    rdfs:comment "DoltLite (default, versioned, mergeable) or plain SQLite (fallback, no sync). Chosen at build time; one binary holds one." .
+
+asd:Remote a owl:Class ; rdfs:label "Remote" ;
+    rdfs:comment "A Dolt remote (https:// or file://) that clones fetch from, merge and push to." .
+asd:SyncConflict a owl:Class ; rdfs:label "Sync conflict" ;
+    rdfs:comment "One field both clones changed differently. Sync stops (exit 5) until someone chooses a side; the choice is kept in local.db (resolution)." .
+asd:ExternalRef a owl:Class ; rdfs:label "External reference" ;
+    rdfs:comment "An identifier in another system (beads, Jira, GitHub) for an item; the key of re-imports." .
+
+# =========================================================================
+# 6. Software: components, interfaces, external systems
+# =========================================================================
+
+asd:Application a owl:Class ; rdfs:label "Software application" ; rdfs:subClassOf schema:SoftwareApplication .
+asd:Component a owl:Class ;
+    rdfs:label "Component" ;
+    rdfs:comment "A crate or binary of the asd workspace." ;
+    rdfs:subClassOf schema:SoftwareSourceCode .
+asd:usesComponent a owl:ObjectProperty ; rdfs:label "uses component" ; rdfs:domain asd:Component ; rdfs:range asd:Component .
+asd:ExternalSystem a owl:Class ; rdfs:label "External system" ;
+    rdfs:comment "Software asd builds on or interoperates with: DoltLite, SQLite, beads, akb, Pi, git, DuckDB." ;
+    rdfs:subClassOf schema:SoftwareApplication .
+asd:CliCommand a owl:Class ; rdfs:label "CLI command" ;
+    rdfs:comment "A command, or group of commands, of the asd command line." .
+asd:ExitCode a owl:Class ; rdfs:label "Exit code" ;
+    rdfs:comment "A stable process exit status (0-6); 0 to 4 match akb." .
+asd:Interface a owl:Class ; rdfs:label "Interface" ;
+    rdfs:comment "A way to drive asd: CLI, MCP server, web view, harness extension." .
+
+# =========================================================================
+# 7. Engineering knowledge: rules, decisions, workflows, plans
+# =========================================================================
+
+asd:Invariant a owl:Class ; rdfs:label "Invariant" ;
+    rdfs:comment "A rule that must always hold in the implementation." .
+asd:DesignDecision a owl:Class ; rdfs:label "Design decision" ;
+    rdfs:comment "A recorded choice with its reason, or an open decision still to make." .
+asd:Workflow a owl:Class ; rdfs:label "Workflow" ; rdfs:subClassOf prov:Plan ;
+    rdfs:comment "A repeatable sequence of steps by people or agents." .
+asd:SecurityControl a owl:Class ; rdfs:label "Security control" ;
+    rdfs:comment "A measure against a named risk, or a stated known limit of one." .
+asd:Risk a owl:Class ; rdfs:label "Risk" ;
+    rdfs:comment "Something that could go wrong for the project, with its response." .
+asd:DeliveryPhase a owl:Class ; rdfs:label "Delivery phase" ;
+    rdfs:comment "A stage of asd's own delivery that ends with something usable and an exit test." .
+asd:Metric a owl:Class ; rdfs:label "Metric" ;
+    rdfs:comment "A measure calculated from the event log." .
+asd:Commitment a owl:Class ; rdfs:label "Service-level commitment" ;
+    rdfs:comment "An SLO or SLA definition (planned: commitment table)." .
+asd:SLO a owl:Class ; rdfs:label "Service-level objective" ; rdfs:subClassOf asd:Commitment ;
+    rdfs:comment "An internal target: a share of events that must be good over a rolling window, with an error budget." .
+asd:SLA a owl:Class ; rdfs:label "Service-level agreement" ; rdfs:subClassOf asd:Commitment ;
+    rdfs:comment "A promise to someone else, with response and resolution deadlines per item." .
+asd:FailureMode a owl:Class ; rdfs:label "Failure mode" ;
+    rdfs:comment "A way asd can fail, and how it behaves when it does." .
+asd:Term a owl:Class ; rdfs:label "Domain term" ; rdfs:subClassOf skos:Concept ;
+    rdfs:comment "A domain concept of asd that is not itself a stored record class." .
+
+asd:Readiness a owl:Class ; rdfs:subClassOf asd:Term ; rdfs:label "Readiness" ;
+    rdfs:comment "Whether a task or bug may be claimed now: open or in_progress, no live lease, no unfinished blocker, and every ancestor open and unblocked." .
+asd:Progress a owl:Class ; rdfs:subClassOf asd:Metric ; rdfs:label "Progress" ;
+    rdfs:comment "Goals met divided by goals not cancelled." .

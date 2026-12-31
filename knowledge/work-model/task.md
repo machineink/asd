@@ -1,0 +1,60 @@
+---
+type: Work Item Kind
+id: task
+title: Task
+description: The work item kind that answers "What does an agent do next?"
+tags:
+  - work-model
+  - kind
+generated:
+  by: akb/0.1.0
+  at: 2026-12-31T02:55:33Z
+status: stable
+sources:
+  - id: s1
+    resource: https://github.com/machineink/asd/blob/main/crates/core/src/model.rs
+  - id: s2
+    resource: https://github.com/machineink/asd/blob/main/crates/core/src/state.rs
+  - id: s3
+    resource: https://github.com/machineink/asd/blob/main/README.md
+links:
+  - rel: part-of
+    to: work-item
+    by: akb/0.1.0
+    at: 2026-12-31T02:55:33Z
+  - rel: part-of
+    to: goal
+    by: akb/0.1.0
+    at: 2026-12-31T02:55:33Z
+  - rel: depends-on
+    to: claims
+    by: akb/0.1.0
+    at: 2026-12-31T02:55:33Z
+x-okf-class: asd:Task
+---
+
+# Question it answers
+
+What does an agent do next?
+
+# Required
+
+Title, definition of done
+
+# Closes when
+
+Its claim holder closes it with evidence, using the lease token.
+
+# Notes
+
+Belongs to exactly one goal. Starts `open`, but is ready only when every ancestor is open (approved) and unblocked. Claimable. [^s1][^s2][^s3]
+
+[^s1]: https://github.com/machineink/asd/blob/main/crates/core/src/model.rs
+[^s2]: https://github.com/machineink/asd/blob/main/crates/core/src/state.rs
+[^s3]: https://github.com/machineink/asd/blob/main/README.md
+
+## Related
+
+- part-of: [Work item](work-item.md)
+- part-of: [Goal](goal.md)
+- depends-on: [Claims (leases)](../coordination/claims.md)

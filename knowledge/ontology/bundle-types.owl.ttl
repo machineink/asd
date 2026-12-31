@@ -1,0 +1,122 @@
+@prefix asd: <https://github.com/machineink/asd/ontology#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix schema: <https://schema.org/> .
+@prefix bundle: <urn:okf:asd/> .
+bundle:ontology a owl:Ontology ;
+	rdfs:label "asd knowledge" .
+bundle:type\/CLI\%20Command a owl:Class ;
+	rdfs:label "CLI Command" ;
+	rdfs:comment "OKF type `CLI Command` (8 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:CliCommand .
+bundle:type\/Check\%20Kind a owl:Class ;
+	rdfs:label "Check Kind" ;
+	rdfs:comment "OKF type `Check Kind` (4 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:Check .
+bundle:type\/Component a owl:Class ;
+	rdfs:label "Component" ;
+	rdfs:comment "OKF type `Component` (8 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:Component .
+bundle:type\/Decision a owl:Class ;
+	rdfs:label "Decision" ;
+	rdfs:comment "OKF type `Decision` (14 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:DesignDecision .
+bundle:type\/Delivery\%20Phase a owl:Class ;
+	rdfs:label "Delivery Phase" ;
+	rdfs:comment "OKF type `Delivery Phase` (6 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:DeliveryPhase .
+bundle:type\/Domain\%20Concept a owl:Class ;
+	rdfs:label "Domain Concept" ;
+	rdfs:comment "OKF type `Domain Concept` (18 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:Term .
+bundle:type\/Exit\%20Code a owl:Class ;
+	rdfs:label "Exit Code" ;
+	rdfs:comment "OKF type `Exit Code` (1 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:ExitCode .
+bundle:type\/External\%20System a owl:Class ;
+	rdfs:label "External System" ;
+	rdfs:comment "OKF type `External System` (5 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:ExternalSystem .
+bundle:type\/Failure\%20Mode a owl:Class ;
+	rdfs:label "Failure Mode" ;
+	rdfs:comment "OKF type `Failure Mode` (1 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:FailureMode .
+bundle:type\/Interface a owl:Class ;
+	rdfs:label "Interface" ;
+	rdfs:comment "OKF type `Interface` (3 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:Interface .
+bundle:type\/Invariant a owl:Class ;
+	rdfs:label "Invariant" ;
+	rdfs:comment "OKF type `Invariant` (8 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:Invariant .
+bundle:type\/Known\%20Limit a owl:Class ;
+	rdfs:label "Known Limit" ;
+	rdfs:comment "OKF type `Known Limit` (2 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:SecurityControl .
+bundle:type\/Metric a owl:Class ;
+	rdfs:label "Metric" ;
+	rdfs:comment "OKF type `Metric` (2 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:Metric .
+bundle:type\/Playbook a owl:Class ;
+	rdfs:label "Playbook" ;
+	rdfs:comment "OKF type `Playbook` (6 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:Workflow .
+bundle:type\/Project\%20File a owl:Class ;
+	rdfs:label "Project File" ;
+	rdfs:comment "OKF type `Project File` (3 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:ProjectFile .
+bundle:type\/Reference a owl:Class ;
+	rdfs:label "Reference" ;
+	rdfs:comment "OKF type `Reference` (1 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf skos:ConceptScheme .
+bundle:type\/Risk a owl:Class ;
+	rdfs:label "Risk" ;
+	rdfs:comment "OKF type `Risk` (6 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:Risk .
+bundle:type\/Security\%20Control a owl:Class ;
+	rdfs:label "Security Control" ;
+	rdfs:comment "OKF type `Security Control` (5 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:SecurityControl .
+bundle:type\/Software\%20Application a owl:Class ;
+	rdfs:label "Software Application" ;
+	rdfs:comment "OKF type `Software Application` (1 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:Application .
+bundle:type\/Storage\%20Engine a owl:Class ;
+	rdfs:label "Storage Engine" ;
+	rdfs:comment "OKF type `Storage Engine` (2 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:StorageEngine .
+bundle:type\/Table a owl:Class ;
+	rdfs:label "Table" ;
+	rdfs:comment "OKF type `Table` (10 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:DataTable .
+bundle:type\/Work\%20Item\%20Kind a owl:Class ;
+	rdfs:label "Work Item Kind" ;
+	rdfs:comment "OKF type `Work Item Kind` (5 concepts)" ;
+	rdfs:isDefinedBy bundle:ontology ;
+	rdfs:subClassOf asd:WorkItemKind .

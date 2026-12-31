@@ -1,0 +1,54 @@
+# Ontology registry of this OKF bundle (managed by akb-ontology).
+ontologies:
+  - prefix: asd
+    iri: "https://github.com/machineink/asd/ontology#"
+    file: ".okf/ontologies/asd.ttl"
+    title: asd ontology
+    version: "0.1.0"
+    imported_at: "2026-12-31T02:53:15Z"
+  - prefix: prov
+    iri: "http://www.w3.org/ns/prov#"
+    file: ".okf/ontologies/prov.ttl"
+    title: W3C PROVenance Interchange Ontology (PROV-O)
+    version: Recommendation version 2013-04-30
+    imported_at: "2026-12-31T02:53:15Z"
+  - prefix: skos
+    iri: "http://www.w3.org/2004/02/skos/core#"
+    file: ".okf/ontologies/skos.ttl"
+    title: SKOS Vocabulary
+    version: "2009-08-18"
+    imported_at: "2026-12-31T02:53:15Z"
+  - prefix: schema
+    iri: https://schema.org/
+    file: ".okf/ontologies/schema.ttl"
+    title: Schema.org (curated subset)
+    imported_at: "2026-12-31T02:53:15Z"
+  - prefix: dcterms
+    iri: http://purl.org/dc/terms/
+    file: ".okf/ontologies/dcterms.ttl"
+    title: DCMI Metadata Terms - other
+    version: "2020-01-20"
+    imported_at: "2026-12-31T02:53:15Z"
+type_map:
+  CLI Command: asd:CliCommand
+  Check Kind: asd:Check
+  Component: asd:Component
+  Decision: asd:DesignDecision
+  Delivery Phase: asd:DeliveryPhase
+  Domain Concept: asd:Term
+  Exit Code: asd:ExitCode
+  External System: asd:ExternalSystem
+  Failure Mode: asd:FailureMode
+  Interface: asd:Interface
+  Invariant: asd:Invariant
+  Known Limit: asd:SecurityControl
+  Metric: asd:Metric
+  Playbook: asd:Workflow
+  Project File: asd:ProjectFile
+  Reference: skos:ConceptScheme
+  Risk: asd:Risk
+  Security Control: asd:SecurityControl
+  Software Application: asd:Application
+  Storage Engine: asd:StorageEngine
+  Table: asd:DataTable
+  Work Item Kind: asd:WorkItemKind

@@ -1,0 +1,287 @@
+@prefix asd: <https://github.com/machineink/asd/ontology#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix schema: <https://schema.org/> .
+@prefix bundle: <urn:okf:asd/> .
+bundle:scheme a skos:ConceptScheme ;
+	skos:prefLabel "asd knowledge" ;
+	dcterms:description "Ontology and knowledge of asd (agentic software delivery): its work model, lifecycle, checks, coordination, storage, components, CLI, invariants, decisions, workflows, security and roadmap." ;
+	skos:hasTopConcept bundle:type\/CLI\%20Command , bundle:type\/Check\%20Kind , bundle:type\/Component , bundle:type\/Decision , bundle:type\/Delivery\%20Phase , bundle:type\/Domain\%20Concept , bundle:type\/Exit\%20Code , bundle:type\/External\%20System , bundle:type\/Failure\%20Mode , bundle:type\/Interface , bundle:type\/Invariant , bundle:type\/Known\%20Limit , bundle:type\/Metric , bundle:type\/Playbook , bundle:type\/Project\%20File , bundle:type\/Reference , bundle:type\/Risk , bundle:type\/Security\%20Control , bundle:type\/Software\%20Application , bundle:type\/Storage\%20Engine , bundle:type\/Table , bundle:type\/Work\%20Item\%20Kind .
+bundle:type\/CLI\%20Command a skos:Concept ;
+	skos:prefLabel "CLI Command" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 8" ;
+	skos:exactMatch asd:CliCommand .
+bundle:type\/Check\%20Kind a skos:Concept ;
+	skos:prefLabel "Check Kind" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 4" ;
+	skos:exactMatch asd:Check .
+bundle:type\/Component a skos:Concept ;
+	skos:prefLabel "Component" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 8" ;
+	skos:exactMatch asd:Component .
+bundle:type\/Decision a skos:Concept ;
+	skos:prefLabel "Decision" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 14" ;
+	skos:exactMatch asd:DesignDecision .
+bundle:type\/Delivery\%20Phase a skos:Concept ;
+	skos:prefLabel "Delivery Phase" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 6" ;
+	skos:exactMatch asd:DeliveryPhase .
+bundle:type\/Domain\%20Concept a skos:Concept ;
+	skos:prefLabel "Domain Concept" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 18" ;
+	skos:exactMatch asd:Term .
+bundle:type\/Exit\%20Code a skos:Concept ;
+	skos:prefLabel "Exit Code" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 1" ;
+	skos:exactMatch asd:ExitCode .
+bundle:type\/External\%20System a skos:Concept ;
+	skos:prefLabel "External System" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 5" ;
+	skos:exactMatch asd:ExternalSystem .
+bundle:type\/Failure\%20Mode a skos:Concept ;
+	skos:prefLabel "Failure Mode" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 1" ;
+	skos:exactMatch asd:FailureMode .
+bundle:type\/Interface a skos:Concept ;
+	skos:prefLabel "Interface" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 3" ;
+	skos:exactMatch asd:Interface .
+bundle:type\/Invariant a skos:Concept ;
+	skos:prefLabel "Invariant" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 8" ;
+	skos:exactMatch asd:Invariant .
+bundle:type\/Known\%20Limit a skos:Concept ;
+	skos:prefLabel "Known Limit" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 2" ;
+	skos:exactMatch asd:SecurityControl .
+bundle:type\/Metric a skos:Concept ;
+	skos:prefLabel "Metric" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 2" ;
+	skos:exactMatch asd:Metric .
+bundle:type\/Playbook a skos:Concept ;
+	skos:prefLabel "Playbook" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 6" ;
+	skos:exactMatch asd:Workflow .
+bundle:type\/Project\%20File a skos:Concept ;
+	skos:prefLabel "Project File" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 3" ;
+	skos:exactMatch asd:ProjectFile .
+bundle:type\/Reference a skos:Concept ;
+	skos:prefLabel "Reference" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 1" ;
+	skos:exactMatch skos:ConceptScheme .
+bundle:type\/Risk a skos:Concept ;
+	skos:prefLabel "Risk" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 6" ;
+	skos:exactMatch asd:Risk .
+bundle:type\/Security\%20Control a skos:Concept ;
+	skos:prefLabel "Security Control" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 5" ;
+	skos:exactMatch asd:SecurityControl .
+bundle:type\/Software\%20Application a skos:Concept ;
+	skos:prefLabel "Software Application" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 1" ;
+	skos:exactMatch asd:Application .
+bundle:type\/Storage\%20Engine a skos:Concept ;
+	skos:prefLabel "Storage Engine" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 2" ;
+	skos:exactMatch asd:StorageEngine .
+bundle:type\/Table a skos:Concept ;
+	skos:prefLabel "Table" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 10" ;
+	skos:exactMatch asd:DataTable .
+bundle:type\/Work\%20Item\%20Kind a skos:Concept ;
+	skos:prefLabel "Work Item Kind" ;
+	skos:inScheme bundle:scheme ;
+	skos:topConceptOf bundle:scheme ;
+	skos:note "concept count: 5" ;
+	skos:exactMatch asd:WorkItemKind .
+bundle:tag\/agent a skos:Concept ;
+	skos:prefLabel "agent" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 1" .
+bundle:tag\/architecture a skos:Concept ;
+	skos:prefLabel "architecture" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 7" .
+bundle:tag\/checks a skos:Concept ;
+	skos:prefLabel "checks" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 7" .
+bundle:tag\/cli a skos:Concept ;
+	skos:prefLabel "cli" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 9" .
+bundle:tag\/component a skos:Concept ;
+	skos:prefLabel "component" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 8" .
+bundle:tag\/coordination a skos:Concept ;
+	skos:prefLabel "coordination" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 7" .
+bundle:tag\/core a skos:Concept ;
+	skos:prefLabel "core" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 1" .
+bundle:tag\/decision a skos:Concept ;
+	skos:prefLabel "decision" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 14" .
+bundle:tag\/development a skos:Concept ;
+	skos:prefLabel "development" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 1" .
+bundle:tag\/done a skos:Concept ;
+	skos:prefLabel "done" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 1" .
+bundle:tag\/engine a skos:Concept ;
+	skos:prefLabel "engine" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 2" .
+bundle:tag\/external a skos:Concept ;
+	skos:prefLabel "external" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 7" .
+bundle:tag\/interface a skos:Concept ;
+	skos:prefLabel "interface" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 3" .
+bundle:tag\/interop a skos:Concept ;
+	skos:prefLabel "interop" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 2" .
+bundle:tag\/invariant a skos:Concept ;
+	skos:prefLabel "invariant" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 8" .
+bundle:tag\/kind a skos:Concept ;
+	skos:prefLabel "kind" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 5" .
+bundle:tag\/lifecycle a skos:Concept ;
+	skos:prefLabel "lifecycle" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 2" .
+bundle:tag\/limit a skos:Concept ;
+	skos:prefLabel "limit" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 2" .
+bundle:tag\/metrics a skos:Concept ;
+	skos:prefLabel "metrics" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 4" .
+bundle:tag\/ontology a skos:Concept ;
+	skos:prefLabel "ontology" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 1" .
+bundle:tag\/open a skos:Concept ;
+	skos:prefLabel "open" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 4" .
+bundle:tag\/operations a skos:Concept ;
+	skos:prefLabel "operations" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 2" .
+bundle:tag\/overview a skos:Concept ;
+	skos:prefLabel "overview" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 2" .
+bundle:tag\/person a skos:Concept ;
+	skos:prefLabel "person" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 1" .
+bundle:tag\/phase-1 a skos:Concept ;
+	skos:prefLabel "phase-1" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 14" .
+bundle:tag\/planned a skos:Concept ;
+	skos:prefLabel "planned" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 17" .
+bundle:tag\/planning a skos:Concept ;
+	skos:prefLabel "planning" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 1" .
+bundle:tag\/risk a skos:Concept ;
+	skos:prefLabel "risk" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 6" .
+bundle:tag\/roadmap a skos:Concept ;
+	skos:prefLabel "roadmap" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 6" .
+bundle:tag\/security a skos:Concept ;
+	skos:prefLabel "security" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 10" .
+bundle:tag\/service-level a skos:Concept ;
+	skos:prefLabel "service-level" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 2" .
+bundle:tag\/storage a skos:Concept ;
+	skos:prefLabel "storage" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 17" .
+bundle:tag\/sync a skos:Concept ;
+	skos:prefLabel "sync" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 3" .
+bundle:tag\/table a skos:Concept ;
+	skos:prefLabel "table" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 10" .
+bundle:tag\/work-model a skos:Concept ;
+	skos:prefLabel "work-model" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 11" .
+bundle:tag\/workflow a skos:Concept ;
+	skos:prefLabel "workflow" ;
+	skos:inScheme bundle:scheme ;
+	skos:note "concept count: 6" .

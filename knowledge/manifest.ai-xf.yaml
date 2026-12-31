@@ -1,0 +1,11 @@
+ai-xf: "0.6"
+name: "asd knowledge"
+namespace: "asd"
+description: "Ontology and knowledge of asd (agentic software delivery): its work model, lifecycle, checks, coordination, storage, components, CLI, invariants, decisions, workflows, security and roadmap."
+producer: akb/0.1.0
+generated: "2026-12-31T02:53:03Z"
+conformance: 3
+x-akb-version: "0.1.0"
+vocabularies:
+  types: vocab/types.json
+  rels: vocab/rels.json
