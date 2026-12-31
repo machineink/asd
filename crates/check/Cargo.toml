@@ -1,13 +1,20 @@
 [package]
 name = "asd-check"
-description = "Runs goal checks that a person approved."
+description = "Runs the goal checks a person approved, and finds secrets in text."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/asd-check"
+include = ["src/**/*.rs", "tests/**", "README.md"]
 
 [dependencies]
+regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

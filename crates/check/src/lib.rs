@@ -1,5 +1,6 @@
 //! Command checks: hashing for approval, and running without a shell.
 #![warn(missing_docs)]
+pub mod secrets;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
