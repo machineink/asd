@@ -15,7 +15,11 @@ use crate::{
     project::now,
     view::item_json,
 };
-use asd_core::{model::Item, state::State};
+use asd_core::{
+    model::{Item, Kind as ItemKind},
+    state::State,
+    time,
+};
 use asd_knowledge::{Bundle, Kind, Lesson, MANIFEST};
 use asd_store::{Pending, Store, StoreError};
 use serde_json::{Value, json};
@@ -182,10 +186,31 @@ pub fn close(
     let root = root(p)?;
     p.store.item(id)?;
     let l = lesson(p, id, text)?;
+    let similar = Bundle::open(&root)
+        .and_then(|b| b.same_claim(&l.title, now()))
+        .ok()
+        .flatten()
+        .filter(|f| !f.reference.ends_with(&l.id));
+    let item = with(p, &l, &root, finish)?;
+    let (lesson, t) = report(p, &l, similar.as_ref())?;
+    p.tidy();
+    let mut v = item_json(&item);
+    v["lesson"] = lesson;
+    emit(&v, || format!("Closed {id}\n{t}"))
+}
+
+/// Hold the lesson, finish the item, and let the lesson go.
+fn with(
+    p: &Project,
+    l: &Lesson,
+    root: &Path,
+    finish: impl FnOnce() -> Result<Item, Fail>,
+) -> Result<Item, Fail> {
+    let id = &l.item;
     // A copy from before a crash may belong to an item that did close.
     let before = p.store.outbox()?.iter().any(|x| x.id == l.id);
     p.store
-        .outbox_put(&pending(&l, &root, &p.actor, true), now())?;
+        .outbox_put(&pending(l, root, &p.actor, true), now())?;
     crash_point("held");
     let item = match finish() {
         Ok(i) => i,
@@ -200,16 +225,98 @@ pub fn close(
     crash_point("closed");
     p.store.outbox_release(&l.id)?;
     crash_point("released");
-    let similar = Bundle::open(&root)
-        .and_then(|b| b.same_claim(&l.title, now()))
-        .ok()
-        .flatten()
-        .filter(|f| !f.reference.ends_with(&l.id));
-    let (lesson, t) = report(p, &l, similar.as_ref())?;
+    Ok(item)
+}
+
+/// Accept a mission, and write what it set out to do, what came of it and what it taught. Nothing
+/// about the summary can stop the acceptance. The author is asd: the person accepted the work, and
+/// did not write this.
+pub fn accept(
+    p: &Project,
+    id: &str,
+    finish: impl FnOnce() -> Result<Item, Fail>,
+) -> Result<(Item, Option<(Value, String)>), Fail> {
+    let held = summary(p, id).ok().flatten().filter(|(l, root)| {
+        let row = pending(l, root, "process:asd", true);
+        p.store.outbox_put(&row, now()).is_ok()
+    });
+    let Some((l, _)) = held else {
+        return Ok((finish()?, None));
+    };
+    let item = match finish() {
+        Ok(i) => i,
+        Err(e) => {
+            p.store.outbox_drop(&l.id)?;
+            return Err(e);
+        }
+    };
+    let said = p
+        .store
+        .outbox_release(&l.id)
+        .map_err(Fail::from)
+        .and_then(|()| report(p, &l, None))
+        .ok();
     p.tidy();
-    let mut v = item_json(&item);
-    v["lesson"] = lesson;
-    emit(&v, || format!("Closed {id}\n{t}"))
+    Ok((item, said))
+}
+
+fn summary(p: &Project, id: &str) -> Result<Option<(Lesson, PathBuf)>, Fail> {
+    if p.config.knowledge.is_none() || p.store.item(id)?.kind != ItemKind::Mission {
+        return Ok(None);
+    }
+    let tree = p.store.subtree(id)?;
+    let m = &tree[0];
+    let mut body = String::new();
+    if !m.body.trim().is_empty() {
+        // Shortened: the project keeps it in full, and this must stay readable.
+        let intent: String = m.body.trim().chars().take(2000).collect();
+        body += &format!("# What it set out to do\n\n{intent}\n\n");
+    }
+    let goals = |state: State| -> String {
+        let l: Vec<String> = tree
+            .iter()
+            .filter(|i| i.kind == ItemKind::Goal && i.state == state)
+            .take(50)
+            .map(|i| format!("- {} ({})", line(&i.title), i.id))
+            .collect();
+        l.join("\n")
+    };
+    let (met, dropped) = (goals(State::Closed), goals(State::Cancelled));
+    let met = if met.is_empty() { "None." } else { &met };
+    body += &format!("# Goals met\n\n{met}\n");
+    if !dropped.is_empty() {
+        body += &format!("\n# Goals dropped\n\n{dropped}\n");
+    }
+    let count = |k: ItemKind| tree.iter().filter(|i| i.kind == k).count();
+    body += &format!(
+        "\nAccepted on {}, after {} task(s) and {} bug(s).\n",
+        &time::format(now())[..10],
+        count(ItemKind::Task),
+        count(ItemKind::Bug)
+    );
+    let mut about = vec![];
+    for i in &tree {
+        for e in p.store.history(&i.id, 200)? {
+            if let Some(r) = e.data["ref"].as_str().filter(|_| e.kind == "learned") {
+                about.push(r.to_string());
+            }
+        }
+    }
+    about.sort();
+    about.dedup();
+    about.truncate(50);
+    let l = Lesson {
+        id: format!("mission-{id}"),
+        type_name: "Mission Summary".into(),
+        project: p.config.id.clone(),
+        item: id.into(),
+        title: line(&m.title),
+        body,
+        commit: p.tree().head,
+        contradicts: None,
+        about,
+    };
+    Ok(Some((l, root(p)?)))
 }
 
 /// Send, and say what happened to this one.

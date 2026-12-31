@@ -7,9 +7,8 @@ One workflow, [`release.yml`](../.github/workflows/release.yml), builds, tests a
 | Homebrew | `brew install machineink/tap/asd` | [`homebrew/`](homebrew) renders `Formula/asd.rb` for [machineink/homebrew-tap](https://github.com/machineink/homebrew-tap) |
 | NuGet | `dotnet tool install -g MachineInk.Asd` | [`nuget/`](nuget) |
 | NuGet, for applications | `dotnet add package MachineInk.Asd.Native` | [`nuget/`](nuget) |
+| npm, for Pi | `pi install npm:@machineink/pi-asd` | [`extensions/pi-asd`](../extensions/pi-asd) |
 | GitHub Releases | download an archive | [`scripts/package-release.py`](../scripts/package-release.py) |
-
-The npm package for Pi is added with the Pi extension.
 
 ## Targets
 
@@ -30,7 +29,7 @@ Linux binaries are static, so they run on any distribution. There is no Windows 
 - the .NET tool, installed from a local feed without nuget.org
 - the Homebrew formula, installed from the built archives, after `brew style` and `brew audit --strict`
 
-`MachineInk.Asd.Native` is tested by compiling and running the code in its README.
+`MachineInk.Asd.Native` is tested by compiling and running the code in its README. The Pi package is tested in a real Pi session, with a scripted model, against the released Linux binary.
 
 ## Release contents
 
@@ -38,6 +37,7 @@ Linux binaries are static, so they run on any distribution. There is no Windows 
 |---|---|
 | `asd-<version>-<target>.tar.gz` | `asd`, LICENSE, NOTICE and README. The same binary always gives the same archive |
 | `MachineInk.Asd*.nupkg` | A pointer package, one package per platform, and `MachineInk.Asd.Native` |
+| `pi-asd-<version>.tgz` | The Pi package |
 | `asd-<version>.cdx.json` | Every dependency, in CycloneDX format |
 | `SHA256SUMS` | Checksums of all of the above |
 
@@ -52,10 +52,19 @@ Each file has build provenance: `gh attestation verify FILE -R machineink/asd`.
 
 Without a secret, that channel is skipped with a notice. The release itself needs neither.
 
+npm needs no secret, because it trusts this repository's `release.yml`. An owner of the npm organisation `machineink` sets that up once:
+
+```bash
+npm login
+scripts/npm-trusted-publishing.sh      # --dry-run shows what it would do
+```
+
+Do it within 2 days before the first release, because npm drops a publisher that has not published by then. Without it, only the `publish-npm` job fails.
+
 ## Cut a release
 
 1. Rehearse on `main`: `gh workflow run release.yml`. It does everything except publish. The packages are kept as workflow artifacts.
-2. Set `version` in the root `Cargo.toml`, in `[workspace.package]` and on the `asd-*` lines, run `cargo build`, and merge.
+2. Set `version` in the root `Cargo.toml`, in `[workspace.package]` and on the `asd-*` lines, and in `extensions/pi-asd/package.json`. Run `cargo build`, and merge.
 3. Tag that commit: `git tag -a v0.1.0 -m "asd 0.1.0" && git push origin v0.1.0`.
 4. When it finishes, install from the public channels: `gh workflow run verify-install -f version=0.1.0`.
 

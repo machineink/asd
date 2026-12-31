@@ -500,3 +500,57 @@ fn work_and_lessons_answer_one_question() {
         "{ttl}"
     );
 }
+#[test]
+fn an_accepted_mission_leaves_one_summary() {
+    let (d, g, t) = claimed();
+    let m = parent(d.path(), &g);
+    ok(d.path(), &["close", &t, "--learned", LESSON]);
+    git(d.path(), &["add", "-A"]);
+    git(d.path(), &["commit", "-qm", "work"]);
+    ok(d.path(), &["check", "run", &g]);
+    ok(d.path(), &["close", &g]);
+    // A lesson from another branch must not hold up the summary.
+    let lesson = lessons(d.path()).pop().unwrap();
+    let u = id(&ok(
+        d.path(),
+        &["bug", "new", "B", "--severity", "P3", "--parent", &m],
+    ));
+    ok(d.path(), &["learn", &u, "Only on another branch"]);
+    let gone = lessons(d.path())
+        .into_iter()
+        .find(|l| *l != lesson)
+        .unwrap();
+    std::fs::remove_file(gone).unwrap();
+    let lock = {
+        let f = std::fs::File::create(d.path().join("knowledge/.akb/lock")).unwrap();
+        f.lock().unwrap();
+        f
+    };
+    let s = person(d.path(), &["accept", &m], &m);
+    assert!(s.contains("Accepted") && s.contains("written later"), "{s}");
+    let file = d.path().join(format!("knowledge/memories/mission-{m}.md"));
+    assert!(!file.exists());
+    drop(lock);
+    ok(d.path(), &["note", &g, "later"]);
+    let text = std::fs::read_to_string(&file).unwrap();
+    for want in [
+        "type: Mission Summary",
+        "title: Password reset",
+        "by: process:asd",
+        "Goals met",
+        "Reset works",
+        "A merge survives ROLLBACK",
+        &format!("x-asd-item: {m}"),
+    ] {
+        assert!(text.contains(want), "{want}: {text}");
+    }
+    assert!(!text.contains("Only on another branch"));
+    let q = "SELECT ?t WHERE { ?s a asd:MissionSummary ; asd:summarises/asd:title ?t }";
+    assert_eq!(
+        ok(d.path(), &["query", q])["results"]["bindings"][0]["t"]["value"],
+        "Password reset"
+    );
+    // Accepting again after a reopen writes nothing new.
+    person(d.path(), &["accept", &m], &m);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+}

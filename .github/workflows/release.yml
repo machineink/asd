@@ -1,10 +1,10 @@
 name: release
-# Builds asd for four targets, packages it (archives, NuGet packages, the Homebrew formula), installs
+# Builds asd for four targets, packages it (archives, NuGet packages, the Homebrew formula, the pi package), installs
 # and tests every package on native runners, and writes checksums, a software bill of materials and
 # release notes. See packaging/README.md.
 #
 # - Pushing a tag v<version> that matches Cargo.toml also creates the GitHub Release, then updates
-#   nuget.org and the Homebrew tap, each only if its secret is set.
+#   nuget.org and the Homebrew tap, each only if its secret is set, and npm, which needs no secret.
 # - Manual runs, and pull requests that touch packaging, do everything except publish.
 on:
   push:
@@ -16,6 +16,7 @@ on:
       - "scripts/**"
       - ".github/actions/**"
       - ".github/workflows/release.yml"
+      - "extensions/**"
 
 permissions:
   contents: read
@@ -210,8 +211,48 @@ jobs:
           python3 scripts/install-test.py "$(brew --prefix)/bin/asd" "$VERSION"
           brew uninstall --formula asd
 
+  pi-package:
+    needs: [meta, build]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    defaults:
+      run:
+        working-directory: extensions/pi-asd
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: archive-x86_64-unknown-linux-musl
+          path: ${{ runner.temp }}/asd
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Type check, and test against the release binary
+        run: |
+          tar -xzf "$RUNNER_TEMP/asd/asd-$VERSION-x86_64-unknown-linux-musl.tar.gz" -C "$RUNNER_TEMP/asd"
+          export ASD_BIN="$RUNNER_TEMP/asd/asd-$VERSION-x86_64-unknown-linux-musl/asd"
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+      - name: npm pack
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          tgz=$(npm pack --silent --pack-destination "$GITHUB_WORKSPACE/dist")
+          mv "$GITHUB_WORKSPACE/dist/$tgz" "$GITHUB_WORKSPACE/dist/pi-asd-$VERSION.tgz"
+          tar -tzf "$GITHUB_WORKSPACE/dist/pi-asd-$VERSION.tgz" | sort | tee files
+          grep -qx package/LICENSE files
+          grep -qx package/src/index.ts files
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pi-package
+          path: dist/pi-asd-${{ env.VERSION }}.tgz
+          if-no-files-found: error
+
   assemble:
-    needs: [meta, build, nuget-pack]
+    needs: [meta, build, nuget-pack, pi-package]
     runs-on: ubuntu-24.04
     env:
       VERSION: ${{ needs.meta.outputs.version }}
@@ -229,6 +270,10 @@ jobs:
         with:
           name: nupkg
           path: assets
+      - uses: actions/download-artifact@v8
+        with:
+          name: pi-package
+          path: assets
       - name: Software bill of materials, from Cargo.lock
         run: |
           cargo install cargo-cyclonedx --version 0.5.10 --locked
@@ -238,9 +283,9 @@ jobs:
       - name: SHA256SUMS
         working-directory: assets
         run: |
-          # 4 archives, 6 NuGet packages and the bill of materials.
+          # 4 archives, 6 NuGet packages, the pi package and the bill of materials.
           ls -l
-          test "$(ls | wc -l)" = 11
+          test "$(ls | wc -l)" = 12
           sha256sum -- * | LC_ALL=C sort -k 2 > "$RUNNER_TEMP/SHA256SUMS"
           mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
           sha256sum -c SHA256SUMS
@@ -348,3 +393,37 @@ jobs:
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "asd $VERSION"
           git push origin HEAD:main
+
+  # No token: npm trusts this file in this repository, in the `npm` environment. Set up once with
+  # scripts/npm-trusted-publishing.sh (packaging/README.md).
+  publish-npm:
+    needs: [meta, release]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@machineink/pi-asd
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pi-package
+          path: assets
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm install -g npm@^11.15.0
+      - name: npm publish
+        run: |
+          tag=latest
+          case "$VERSION" in *-*) tag=next ;; esac
+          if npm view "@machineink/pi-asd@$VERSION" version > /dev/null 2>&1; then
+            echo "::notice::@machineink/pi-asd@$VERSION is already published"; exit 0
+          fi
+          npm publish "assets/pi-asd-$VERSION.tgz" --access public --provenance --tag "$tag"

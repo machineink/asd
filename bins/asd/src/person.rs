@@ -7,7 +7,7 @@ use asd_core::{
     state::State,
 };
 use asd_ops::{
-    Fail, Out, Project, emit, exit, line, parse_actor,
+    Fail, Out, Project, emit, exit, learn, line, parse_actor,
     project::{git, now},
     view::item_json,
     work,
@@ -151,9 +151,15 @@ pub fn accept(p: &Project, id: &str) -> Out {
         eprintln!("  {} [{}] {}", k.id, k.state.as_str(), line(&k.title));
     }
     confirm("Accept this as finished?", id)?;
-    let i = p.store.accept(id, now(), &p.actor)?;
+    let (i, summary) = learn::accept(p, id, || Ok(p.store.accept(id, now(), &p.actor)?))?;
     p.tidy();
-    emit(&item_json(&i), || format!("Accepted {}", i.id))
+    let mut v = item_json(&i);
+    let mut text = format!("Accepted {}", i.id);
+    if let Some((s, t)) = summary {
+        v["summary"] = s;
+        text += &format!("\n{}", t.replacen("Learned", "Summary", 1));
+    }
+    emit(&v, || text)
 }
 
 /// Take a claim from whoever holds it.
