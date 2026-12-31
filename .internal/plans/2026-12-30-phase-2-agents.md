@@ -295,6 +295,7 @@ pub fn parse_actor(s: &str) -> Result<String, Fail>;
 - Every phase 1 test passes without being edited, on both engines
 - `asd-ops` contains no `println!`, `print!`, `stdout` or terminal prompt. A test reads its sources and fails if one appears
 - `approve`, `accept`, `check pass` and `release --force` stay in `bins/asd/src/person.rs`, so nothing that links `asd-ops` can offer them
+- `guide.rs` and `schema.rs` stay in `bins/asd`, because they read the clap definition. Their test reads `prime::RULES` and `prime::PLANNING`, so those stay public. Each command that phase 2 adds needs an entry in `guide.rs`
 
 - [ ] **Step 1: Write the failing test** in `crates/ops/tests/quiet.rs`
 
@@ -817,8 +818,8 @@ A person approves the plan before the run through a pseudo-terminal, as `scripts
 ### Task 11: Prove it here, and document it
 
 **Files:**
-- Modify: `README.md`, `docs/ARCHITECTURE.md`, `.internal/specs/2026-12-30-asd-design.md`, `knowledge/**`, `Cargo.toml` (version 0.2.0)
-- Create: `AGENTS.md`, `plans/phase-2-exit.toml`
+- Modify: `README.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `.internal/specs/2026-12-30-asd-design.md`, `knowledge/**`, `Cargo.toml` (version 0.2.0)
+- Create: `plans/phase-2-exit.toml`
 
 **Acceptance Criteria:**
 - The exit test passes with a real model, and its lesson is in the pull request

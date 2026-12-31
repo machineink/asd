@@ -90,7 +90,7 @@ pub(crate) fn create_in(db: &Db, plan: &Plan, now: i64, actor: &str) -> Result<V
         }
     };
     let mut made = vec![];
-    for (p, id) in plan.items.iter().zip(&ids) {
+    for ((p, id), n) in plan.items.iter().zip(&ids).zip(0i64..) {
         let parent = p.parent.as_deref().map(find).transpose()?;
         if !p.kind.accepts_parent(parent.as_ref().map(|p| p.1)) {
             return rule(format!(
@@ -113,8 +113,9 @@ pub(crate) fn create_in(db: &Db, plan: &Plan, now: i64, actor: &str) -> Result<V
             priority: p.priority,
             severity: p.severity.clone(),
             owner: p.owner.clone(),
-            created_at: now,
-            updated_at: now,
+            // A millisecond apart, so work made together stays in the order it was written.
+            created_at: now + n,
+            updated_at: now + n,
             closed_at: None,
         };
         insert(db, &i)?;

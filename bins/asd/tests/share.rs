@@ -178,3 +178,40 @@ fn a_plan_file_updates_the_same_items_in_every_clone() {
     ok(b.path(), &["sync"]);
     assert_eq!(fails(a.path(), &["sync"]), (5, "syncConflict".into()));
 }
+#[test]
+#[cfg(feature = "sqlite")]
+fn a_doltlite_project_is_never_called_damaged() {
+    let d = project();
+    ok(d.path(), &["export"]);
+    // How every DoltLite file starts. The rest is unreadable to SQLite either way.
+    let made_by_doltlite = [b"CTLD\x0c\0\0\0".as_slice(), &[7; 5000]].concat();
+    for f in ["work.db", "local.db"] {
+        let p = d.path().join(".asd").join(f);
+        let before = std::fs::read(&p).unwrap();
+        std::fs::write(&p, &made_by_doltlite).unwrap();
+        assert_eq!(fails(d.path(), &["status"]), (2, "otherEngine".into()));
+        let v = json(&asd(d.path(), &["doctor", "--fix"]));
+        assert_eq!(v["ok"], false, "{v}");
+        assert!(
+            v["checks"][1]["detail"]
+                .as_str()
+                .unwrap()
+                .contains("DoltLite"),
+            "{v}"
+        );
+        assert!(
+            std::fs::read(&p).unwrap() == made_by_doltlite,
+            "{f} was changed"
+        );
+        std::fs::write(&p, before).unwrap();
+    }
+    let names = std::fs::read_dir(d.path().join(".asd")).unwrap();
+    let moved = names.filter(|n| {
+        n.as_ref()
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .contains("damaged")
+    });
+    assert_eq!(moved.count(), 0);
+}

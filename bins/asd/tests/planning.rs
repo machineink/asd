@@ -199,7 +199,12 @@ fn the_example_works_and_planning_mode_shows_it() {
     assert_eq!(v["goals_without_checks"], serde_json::json!([]));
     let o = asd(d.path(), &["prime", "--mode", "plan"]);
     let text = String::from_utf8(o.stdout).unwrap();
-    for want in ["asd plan apply", "asd = 1", &id(&v["items"][0])] {
+    for want in [
+        "asd plan apply",
+        "asd = 1",
+        "asd guide plans",
+        &id(&v["items"][0]),
+    ] {
         assert!(text.contains(want), "{want}: {text}");
     }
     let s = ok(d.path(), &["plan", "schema"]);
@@ -365,4 +370,62 @@ fn a_manual_check_needs_a_person() {
     );
     assert!(person(d.path(), &["check", "pass", &g, &c], &c).contains("Recorded"));
     ok(d.path(), &["close", &g]);
+}
+#[test]
+fn work_keeps_the_order_it_was_written_in() {
+    let d = project();
+    let names: Vec<String> = (0..8).map(|n| format!("step{n}")).collect();
+    let mut plan = "asd = 1\nplan = 'o'\n[[missions]]\nkey = 'm'\ntitle = 'M'\n".to_string();
+    for g in ["first", "second"] {
+        let checks: Vec<String> = names.iter().map(|n| format!("'echo {g}-{n}'")).collect();
+        plan += &format!(
+            "[[missions.goals]]\nkey = '{g}'\ntitle = '{g}'\nchecks = [{}]\n",
+            checks.join(", ")
+        );
+        for n in &names {
+            plan += &format!("[[missions.goals.tasks]]\nkey = '{g}-{n}'\ntitle = '{g}-{n}'\n");
+        }
+    }
+    save(&d, "p.toml", &plan);
+    let v = ok(d.path(), &["plan", "apply", "p.toml"]);
+    let (m, g) = (id(&v["items"][0]), id(&v["items"][1]));
+    // Everything after the first mention of `from`, as the names in the order they appear.
+    let order = |text: &str| -> Vec<String> {
+        let words = text.split(|c: char| !c.is_ascii_alphanumeric() && c != '-');
+        words
+            .filter(|w| w.contains("-step"))
+            .map(String::from)
+            .collect()
+    };
+    let steps = |g: &str| -> Vec<String> { names.iter().map(|n| format!("{g}-{n}")).collect() };
+
+    // What a person reads before trusting it: each goal, its checks, then its tasks.
+    let screen = person(d.path(), &["approve", &m], &m);
+    let want: Vec<String> = ["first", "second"]
+        .iter()
+        .flat_map(|g| [steps(g), steps(g)].concat())
+        .collect();
+    assert_eq!(order(&screen), want, "{screen}");
+    assert!(
+        screen.contains(&format!("\n    {g} [draft] goal first")),
+        "{screen}"
+    );
+
+    // What agents are offered, and the order checks run in.
+    let ready = ok(d.path(), &["ready", "--limit", "50"]);
+    let titles: Vec<&str> = ready["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["title"].as_str().unwrap())
+        .collect();
+    let want: Vec<String> = ["first", "second"].iter().flat_map(|g| steps(g)).collect();
+    assert_eq!(titles, want);
+    ok(
+        d.path(),
+        &["check", "add", &g, "--command", "echo first-stepz"],
+    );
+    let listed = ok(d.path(), &["check", "list", &g]).to_string();
+    let want: Vec<String> = [steps("first"), vec!["first-stepz".into()]].concat();
+    assert_eq!(order(&listed), want, "{listed}");
 }

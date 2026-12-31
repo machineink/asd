@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 pub use checks::{CheckDef, CheckState, RunRecord, Tree};
 pub use claims::Claim;
-pub use db::{Db, Val, hold_writes};
+pub use db::{Db, Val, check_engine, hold_writes};
 pub use exchange::ImportReport;
 pub use manifest::{Applied, Change, Entry, PlanReport};
 pub use sync::{Conflict, Side, SyncReport};
@@ -44,6 +44,8 @@ pub enum StoreError {
     Corrupt(String),
     #[error("database schema {have} is newer than this asd supports ({want}); upgrade asd")]
     NewerSchema { have: i64, want: i64 },
+    #[error("{0} was made by asd with the DoltLite engine, and this asd has the SQLite engine")]
+    OtherEngine(String),
     #[error("{0} was not found")]
     NotFound(String),
     #[error(transparent)]

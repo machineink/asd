@@ -3,6 +3,7 @@
 mod check;
 mod cli;
 mod doctor;
+mod guide;
 mod manifest;
 mod out;
 mod person;
@@ -47,8 +48,7 @@ fn main() {
                 .split_whitespace()
                 .collect::<Vec<_>>()
                 .join(" ");
-            let f = Fail::usage(first)
-                .hint("run asd schema for the machine-readable command surface, or asd --help");
+            let f = Fail::usage(first).hint(guide::hint(std::env::args().skip(1)));
             std::process::exit(out::fail(&f));
         }
     };
@@ -98,11 +98,13 @@ fn run(cli: Cli) -> CmdResult {
                 || format!("asd {v} ({engine})"),
             );
         }
+        Command::Guide { name } => return guide::guide(name, cli.json),
         Command::Schema { command } => {
-            let v = match command {
-                None => schema::root(),
-                Some(n) => {
-                    schema::find(n).ok_or_else(|| Fail::usage(format!("unknown command {n:?}")))?
+            let v = match command.as_slice() {
+                [] => schema::root(),
+                n => {
+                    let n = n.join(" ");
+                    schema::find(&n).ok_or_else(|| Fail::usage(format!("unknown command {n:?}")))?
                 }
             };
             return out::print(&serde_json::to_string_pretty(&v).unwrap_or_default());
@@ -120,6 +122,7 @@ fn run(cli: Cli) -> CmdResult {
     let make = |k, Make::New(n): Make| plan::create(&p, k, n, Extra::default());
     match cmd {
         Command::Version
+        | Command::Guide { .. }
         | Command::Schema { .. }
         | Command::Init { .. }
         | Command::Doctor { .. } => Ok(exit::OK),

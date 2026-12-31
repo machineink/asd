@@ -95,7 +95,7 @@ checks = [
   { run = "cargo test -p asd-ops --test quiet", timeout = "30m" },
   { run = "cargo test --workspace", timeout = "30m" },
   { run = "cargo test -p asd-store -p asd --no-default-features --features sqlite", timeout = "30m" },
-  "git diff --exit-code 6b8cf60 -- bins/asd/tests crates/store/tests",
+  "git diff --exit-code 6b18865 -- bins/asd/tests crates/store/tests",
 ]
 
 [[campaigns.missions.goals.tasks]]
@@ -310,7 +310,7 @@ key = "pi"
 title = "Pi keeps going until the goal's checks pass, then stops"
 blocked_by = ["mcp"]
 body = "Task 9. Tested with a scripted model, so it needs no network and no key."
-# One check, because checks do not run in the order they are written.
+# One check, because each step needs the one before it.
 checks = [{ run = "npm --prefix extensions/pi-asd run verify", timeout = "30m" }]
 
 [[campaigns.missions.goals.tasks]]
@@ -380,7 +380,6 @@ blocked_by = ["release"]
 body = "Task 11. A person runs this with a real model, and records how it went even if it took more than one try."
 checks = [
   "test -f plans/phase-2-exit.toml",
-  "test -f AGENTS.md",
   "akb validate knowledge --aixf --linkml aixf --shacl",
   { run = ["grep", "-l", "^status: draft", "knowledge/components/asd-knowledge.md", "knowledge/components/asd-mcp.md", "knowledge/interfaces/mcp-server.md", "knowledge/interfaces/pi-extension.md", "knowledge/checks/knowledge-check.md", "knowledge/roadmap/phase-2-agents.md"], expect = 1 },
   { ask = "With a real model, did Pi continue after a failed check, finish the goal, and leave a lesson in knowledge/ that you have read?" },

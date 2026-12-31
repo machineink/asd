@@ -7,8 +7,11 @@ use clap::{ArgAction, Command, CommandFactory};
 use serde_json::{Value, json};
 
 /// Commands that change nothing.
-const READ_ONLY: [&str; 9] = [
+const READ_ONLY: [&str; 12] = [
     "version",
+    "guide",
+    "plan diff",
+    "plan schema",
     "schema",
     "show",
     "list",
@@ -23,7 +26,7 @@ const PERSON_ONLY: [&str; 3] = ["approve", "accept", "check pass"];
 
 fn exit_codes(path: &str) -> Vec<i32> {
     let mut v = vec![exit::OK];
-    if !matches!(path, "version" | "schema" | "plan schema") {
+    if !matches!(path, "version" | "guide" | "schema" | "plan schema") {
         v.extend([exit::VALIDATION, exit::IO, exit::INTERNAL]);
     }
     v.push(exit::USAGE);
@@ -91,10 +94,13 @@ fn describe(cmd: &Command, prefix: &str) -> Value {
         .filter(|s| s.get_name() != "help")
         .map(|s| describe(s, &path))
         .collect();
-    let mut o = json!({
-        "name": path,
-        "short": cmd.get_about().map(|s| s.to_string()).unwrap_or_default(),
-    });
+    let short = match (prefix, name) {
+        // `new` is one definition shared by several kinds.
+        ("campaign" | "mission" | "goal" | "task", "new") => format!("Create a {prefix}"),
+        ("bug", "new") => "Report a bug".into(),
+        _ => cmd.get_about().map(|s| s.to_string()).unwrap_or_default(),
+    };
+    let mut o = json!({"name": path, "short": short});
     if subs.is_empty() {
         o["flags"] = json!(flags);
         o["args"] = json!(args);

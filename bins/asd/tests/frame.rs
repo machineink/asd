@@ -130,3 +130,36 @@ fn the_schema_covers_every_command() {
     }
     assert_eq!(ok(d.path(), &["schema", "check run"])["name"], "check run");
 }
+#[test]
+fn the_manual_works_without_a_project_and_errors_point_to_it() {
+    let d = tempfile::tempdir().unwrap();
+    let read = |args: &[&str]| {
+        let o = asd(d.path(), args);
+        assert_eq!(o.status.code(), Some(0), "{args:?}");
+        String::from_utf8(o.stdout).unwrap()
+    };
+    let index = read(&["guide"]);
+    assert!(index.contains("claims ") && index.contains("check run "));
+    assert!(read(&["guide", "claims"]).contains("asd renew ID"));
+    let page = read(&["guide", "check", "run"]);
+    for want in ["Usage: asd check run", "--only", "6  a check", "Examples:"] {
+        assert!(page.contains(want), "{want}: {page}");
+    }
+    assert_eq!(read(&["guide", "check run"]), page);
+    assert_eq!(read(&["guide", "asd", "check", "run"]), page);
+    let v = ok(d.path(), &["guide", "--json", "check", "run"]);
+    assert_eq!(v["command"], ok(d.path(), &["schema", "check", "run"]));
+    assert_eq!(
+        fails(d.path(), &["guide", "nope"]),
+        (4, "usageError".into())
+    );
+    let o = asd(d.path(), &["check", "run"]);
+    assert_eq!(json(&o)["error"]["hint"], "run asd guide check run");
+}
+#[test]
+fn the_schema_says_which_commands_only_read() {
+    let d = tempfile::tempdir().unwrap();
+    for (c, writes) in [("guide", false), ("plan diff", false), ("plan apply", true)] {
+        assert_eq!(ok(d.path(), &["schema", c])["writes"], writes, "{c}");
+    }
+}
