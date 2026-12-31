@@ -11,7 +11,7 @@ keywords.workspace = true
 categories.workspace = true
 readme = "README.md"
 documentation = "https://docs.rs/asd"
-include = ["src/**/*.rs", "tests/**", "README.md"]
+include = ["src/**/*.rs", "src/plan-template.toml", "tests/**", "README.md"]
 
 [[bin]]
 name = "asd"
@@ -28,6 +28,7 @@ asd-check.workspace = true
 asd-store.workspace = true
 clap.workspace = true
 getrandom.workspace = true
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 shlex.workspace = true

@@ -7,7 +7,7 @@ A command-line tool for coding agents to plan, claim, verify and close work, and
 - **People stay in charge.** A person approves each plan and the commands it may run, and accepts the result.
 - **No server.** Work lives in one embedded, versioned database that clones can sync and merge.
 
-**Status:** phase 1, the core command line. There are no release packages yet. akb knowledge, MCP, the Pi extension, metrics, service levels and the web view come in later phases: see the [specification](.internal/specs/2026-12-30-asd-design.md).
+**Status:** phase 1, the core command line. Packages are built and tested, but nothing is published yet. akb knowledge, MCP, the Pi extension, metrics, service levels and the web view come in later phases: see the [specification](.internal/specs/2026-12-30-asd-design.md).
 
 ## Work model
 
@@ -21,7 +21,15 @@ A command-line tool for coding agents to plan, claim, verify and close work, and
 
 ## Install
 
-From source, with Rust 1.95 or later and a C compiler:
+From the first release on:
+
+| Channel | Command |
+|---|---|
+| Homebrew | `brew install machineink/tap/asd` |
+| .NET 10 SDK | `dotnet tool install -g MachineInk.Asd` |
+| Archive | [Releases](https://github.com/machineink/asd/releases), with checksums and build provenance |
+
+Until then, install from source with Rust 1.95 or later and a C compiler:
 
 ```bash
 CFLAGS=-g0 cargo install --git https://github.com/machineink/asd asd
@@ -29,7 +37,7 @@ CFLAGS=-g0 cargo install --git https://github.com/machineink/asd asd
 
 `CFLAGS=-g0` matters: without it, compiling the database engine takes over 5 minutes instead of about 45 seconds. Builds from a checkout set it for you.
 
-macOS and Linux are supported. On Windows, use WSL.
+macOS and Linux are supported. On Windows, use WSL. [packaging/README.md](packaging/README.md) covers how releases are made.
 
 ## Quick start
 
@@ -76,7 +84,49 @@ $ asd close t-j2cy8 --evidence "table and migration added"
 $ asd close g-n4df3
 ```
 
-And the person accepts the mission with `asd accept m-cwbr1`. To create a whole tree at once, use `asd plan apply plan.toml`.
+And the person accepts the mission with `asd accept m-cwbr1`.
+
+## Plan files
+
+A plan file holds a whole plan, so it can be written, reviewed and changed like code:
+
+```toml
+asd = 1
+plan = "password-reset"
+
+[[missions]]
+key = "reset"
+title = "Self-service password reset"
+
+[[missions.goals]]
+key = "works"
+title = "Reset works end to end"
+checks = ["cargo test -p auth reset", { ask = "Does the email read well?" }]
+
+[[missions.goals.tasks]]
+key = "table"
+title = "Add the token table"
+
+[[missions.goals.tasks]]
+key = "email"
+title = "Send the email"
+blocked_by = ["table"]
+```
+
+```bash
+asd plan new plan.toml       # a commented example to start from
+asd plan diff plan.toml      # what would change, and every command it would ask you to trust
+asd plan apply plan.toml     # create it, as drafts
+asd approve m-cwbr1          # a person opens it
+```
+
+- **Apply again after editing.** The plan name and keys say which item is which, so items are updated, never duplicated. All of it is saved, or none.
+- **Nothing is removed.** Items and checks missing from the file are reported and kept. Use `asd cancel` to drop an item.
+- **Approval still counts.** An agent cannot use a file to change an approved goal. Adding a check sends the goal back to a person.
+- **Work that already exists** becomes a file with `asd plan export ID`.
+- **JSON works too**, and `-` reads stdin. `asd plan schema` prints the format as JSON Schema.
+
+To have an agent write the plan, start it with `asd prime --mode plan`. That tells it how to plan, shows the format and lists what is already planned. It builds later with plain `asd prime`.
 
 ## For agents
 
@@ -102,7 +152,7 @@ And the person accepts the mission with `asd accept m-cwbr1`. To create a whole 
 |---|---|
 | `asd init [--remote URL]` | Create a project, or join a shared one |
 | `asd campaign\|mission\|goal\|task\|bug new` | Create one item |
-| `asd plan apply FILE` | Create many items, or none |
+| `asd plan new\|diff\|apply\|export\|schema` | Plan files: start, preview, apply, write out, describe |
 | `asd approve\|accept ID` | Person only: open a plan, or accept finished work |
 | `asd show\|list\|status\|prime\|ready` | Read |
 | `asd claim\|renew\|release` | Hold work |
@@ -161,6 +211,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets
 cargo test -p asd-store --no-default-features --features sqlite   # the fallback engine
 scripts/smoke-test.sh                                             # ASD=path/to/asd
+scripts/install-test.py path/to/asd                               # plan to accepted, at a terminal
 scripts/beads-interop.sh                                          # needs bd
 ```
 

@@ -1,0 +1,15 @@
+<!--
+  Packing project for the asd NuGet packages. It compiles nothing: pack.sh stages each package
+  directory and runs `dotnet pack Pack.csproj -p:NuspecFile=<nuspec> -p:NuspecBasePath=<stage>`,
+  so the .nuspec files in this directory describe the packages exactly.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoBuild>true</NoBuild>
+    <NoWarn>$(NoWarn);NU5100;NU5128</NoWarn>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+</Project>

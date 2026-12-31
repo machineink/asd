@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MachineInk.Asd.Native: every platform's executable as NuGet native runtime assets, for applications that launch asd. -->
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>MachineInk.Asd.Native</id>
+    <version>$version$</version>
+    <title>asd executables for .NET applications</title>
+    <authors>Machine Ink</authors>
+    <owners>Machine Ink</owners>
+    <description>Native asd executables for linux-x64, linux-arm64, osx-x64 and osx-arm64, as runtimes/[rid]/native assets for .NET applications that launch them.</description>
+    <license type="expression">Apache-2.0</license>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectUrl>https://github.com/machineink/asd</projectUrl>
+    <repository type="git" url="https://github.com/machineink/asd.git" commit="$commit$" />
+    <readme>README.md</readme>
+    <copyright>Copyright 2026 Machine Ink and asd contributors</copyright>
+    <tags>agents tasks planning delivery cli native</tags>
+  </metadata>
+  <files>
+    <file src="**" target="" />
+  </files>
+</package>

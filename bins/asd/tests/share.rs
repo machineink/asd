@@ -153,3 +153,28 @@ fn two_clones_share_work_and_settle_a_conflict() {
     );
     let _ = m;
 }
+#[test]
+#[cfg(feature = "doltlite")]
+fn a_plan_file_updates_the_same_items_in_every_clone() {
+    let (a, b) = (project(), tempfile::tempdir().unwrap());
+    let url = format!("file://{}", a.path().join("remote").display());
+    let plan = "asd = 1\nplan = 'p'\n[[missions]]\nkey = 'm'\ntitle = 'M'\n";
+    let apply = |d: &std::path::Path, text: &str| {
+        std::fs::write(d.join("p.toml"), text).unwrap();
+        ok(d, &["plan", "apply", "p.toml"])["items"][0].clone()
+    };
+    let first = apply(a.path(), plan);
+    ok(a.path(), &["sync", "--remote", &url]);
+    ok(b.path(), &["init", "--remote", &url]);
+    let again = apply(b.path(), &plan.replace("'M'", "'Renamed'"));
+    assert_eq!(
+        (id(&again), &again["change"]),
+        (id(&first), &"changed".into())
+    );
+    // The same new file applied in both clones before a sync is reported, not doubled.
+    let other = plan.replace("'p'", "'q'");
+    apply(a.path(), &other);
+    apply(b.path(), &other);
+    ok(b.path(), &["sync"]);
+    assert_eq!(fails(a.path(), &["sync"]), (5, "syncConflict".into()));
+}

@@ -22,24 +22,25 @@ git init -q -b main
 expect 2 "$asd" ready
 "$asd" init > /dev/null
 cat > plan.toml <<'T'
-[[items]]
+asd = 1
+plan = "smoke"
+[[missions]]
 key = "m"
-kind = "mission"
 title = "Smoke"
-[[items]]
+[[missions.goals]]
 key = "g"
-kind = "goal"
-parent = "m"
 title = "It works"
-checks = [{ argv = ["true"] }]
-[[items]]
+checks = ["true"]
+[[missions.goals.tasks]]
 key = "t"
-kind = "task"
-parent = "g"
 title = "Try it"
 T
+"$asd" plan diff plan.toml > /dev/null
+[ "$("$asd" status | field items)" = 0 ]
 goal=$("$asd" plan apply plan.toml | tee plan.json | field items.1.id)
 mission=$(field items.0.id < plan.json)
+"$asd" plan apply plan.toml > /dev/null # again: updates, never duplicates
+[ "$("$asd" status | field items)" = 3 ]
 [ "$("$asd" ready | field total)" = 0 ]
 expect 1 "$asd" approve "$mission"
 expect 1 "$asd" check run "$goal"

@@ -23,7 +23,7 @@ const PERSON_ONLY: [&str; 3] = ["approve", "accept", "check pass"];
 
 fn exit_codes(path: &str) -> Vec<i32> {
     let mut v = vec![exit::OK];
-    if path != "version" && path != "schema" {
+    if !matches!(path, "version" | "schema" | "plan schema") {
         v.extend([exit::VALIDATION, exit::IO, exit::INTERNAL]);
     }
     v.push(exit::USAGE);

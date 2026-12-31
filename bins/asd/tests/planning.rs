@@ -3,46 +3,230 @@ mod common;
 use common::*;
 
 const PLAN: &str = r#"
-[[items]]
+asd = 1
+plan = "reset"
+[[missions]]
 key = "m"
-kind = "mission"
 title = "Password reset"
-[[items]]
+[[missions.goals]]
 key = "g"
-kind = "goal"
-parent = "m"
 title = "Reset works"
-checks = [{ argv = ["true"] }, { manual = "Does the email read well?" }]
-[[items]]
+checks = ["true", { ask = "Does the email read well?" }]
+[[missions.goals.tasks]]
 key = "a"
-kind = "task"
-parent = "g"
 title = "Token table"
-[[items]]
+[[missions.goals.tasks]]
 key = "b"
-kind = "task"
-parent = "g"
 title = "Email"
 blocked_by = ["a"]
 "#;
 
+fn save(d: &tempfile::TempDir, name: &str, text: &str) {
+    std::fs::write(d.path().join(name), text).unwrap();
+}
+fn changes(v: &serde_json::Value) -> Vec<String> {
+    let items = v["items"].as_array().unwrap().iter();
+    let text = |v: &serde_json::Value| v.as_str().unwrap().to_string();
+    items
+        .map(|i| format!("{} {}", text(&i["key"]), text(&i["change"])))
+        .collect()
+}
+
 #[test]
 fn a_plan_file_is_all_or_nothing() {
     let d = project();
-    let extra = "\n[[items]]\nkind = \"task\"\nparent = \"nope\"\ntitle = \"X\"\n";
-    std::fs::write(d.path().join("bad.toml"), format!("{PLAN}{extra}")).unwrap();
-    assert_eq!(fails(d.path(), &["plan", "apply", "bad.toml"]).0, 1);
-    std::fs::write(
-        d.path().join("typo.toml"),
-        PLAN.replace("title = \"Email\"", "titel = \"Email\""),
-    )
-    .unwrap();
-    assert_eq!(fails(d.path(), &["plan", "apply", "typo.toml"]).0, 1);
+    let swap = |a: &str, b: &str| {
+        assert!(PLAN.contains(a), "{a}");
+        PLAN.replace(a, b)
+    };
+    let extra = |parent: &str| format!("{PLAN}\n[[tasks]]\nkey = 'x'\ntitle = 'X'\n{parent}\n");
+    for (why, text) in [
+        ("unknown parent", extra("parent = 'nope'")),
+        ("no parent", extra("")),
+        ("typo", swap("title = \"Email\"", "titel = 'Email'")),
+        ("same key twice", swap("key = \"b\"", "key = 'a'")),
+        ("cycle", swap("\"Token table\"", "'T'\nblocked_by = ['b']")),
+        ("newer format", swap("asd = 1", "asd = 2")),
+        ("bad key", swap("key = \"b\"", "key = 'b/c'")),
+        ("two parents", swap("\"Email\"", "'E'\nparent = 'g-00000'")),
+        (
+            "secret",
+            swap("Token table", "ghp_0123456789abcdefghijABCDEFGHIJ012345"),
+        ),
+        ("empty", "asd = 1\nplan = 'x'\n".into()),
+    ] {
+        save(&d, "bad.toml", &text);
+        for c in ["diff", "apply"] {
+            assert_eq!(fails(d.path(), &["plan", c, "bad.toml"]).0, 1, "{why}");
+        }
+    }
+    save(&d, "shell.toml", &swap("[\"true\"", "['a && b'"));
+    assert_eq!(fails(d.path(), &["plan", "apply", "shell.toml"]).0, 4);
     assert_eq!(ok(d.path(), &["status"])["items"], 0);
-    std::fs::write(d.path().join("p.toml"), PLAN).unwrap();
+}
+#[test]
+fn a_preview_saves_nothing() {
+    let d = project();
+    save(&d, "p.toml", PLAN);
+    let v = ok(d.path(), &["plan", "diff", "p.toml"]);
+    assert_eq!(changes(&v), ["m new", "g new", "a new", "b new"]);
+    assert_eq!(v["items"][0]["id"], serde_json::Value::Null);
+    assert_eq!(ok(d.path(), &["status"])["items"], 0);
+    let v = ok(d.path(), &["plan", "apply", "p.toml"]);
+    assert_eq!(v["approve"], serde_json::json!([v["items"][0]["id"]]));
+    let v = ok(d.path(), &["plan", "diff", "p.toml"]);
+    assert_eq!(changes(&v), ["m same", "g same", "a same", "b same"]);
+}
+#[test]
+fn applying_again_updates_and_never_duplicates_or_removes() {
+    let d = project();
+    save(&d, "p.toml", PLAN);
+    let first = ok(d.path(), &["plan", "apply", "p.toml"]);
+    let of = |n: usize| id(&first["items"][n]);
+    // Replace b with c, rename a, and swap the command check for another.
+    let text = PLAN
+        .replace("key = \"b\"", "key = 'c'")
+        .replace("Token table", "Token store")
+        .replace("\"true\"", "'false'");
+    save(&d, "p.toml", &text);
+    let v = ok(d.path(), &["plan", "apply", "p.toml"]);
+    assert_eq!(changes(&v), ["m same", "g changed", "a changed", "c new"]);
+    assert_eq!(id(&v["items"][2]), of(2));
+    assert_eq!(v["items"][2]["what"], serde_json::json!(["title"]));
+    let title = |id: &str| ok(d.path(), &["show", id])["title"].clone();
+    assert_eq!(
+        (title(&of(2)), title(&of(3))),
+        ("Token store".into(), "Email".into())
+    );
+    // The dropped task and check are reported and kept: a file cannot lower the bar.
+    let left = v["left_alone"].as_array().unwrap();
+    assert_eq!(left.len(), 2, "{left:?}");
+    let checks = ok(d.path(), &["check", "list", &of(1)]);
+    assert_eq!(checks["checks"].as_array().unwrap().len(), 3);
+    assert_eq!(ok(d.path(), &["status"])["items"], 5);
+}
+#[test]
+fn an_agent_cannot_change_an_approved_goal_with_a_file() {
+    let d = project();
+    save(&d, "p.toml", PLAN);
+    let v = ok(d.path(), &["plan", "apply", "p.toml"]);
+    let (m, g) = (id(&v["items"][0]), id(&v["items"][1]));
+    person(d.path(), &["approve", &m], &m);
+    // The task would change too, but nothing is saved unless everything can be.
+    let easier = PLAN
+        .replace("Reset works", "Reset mostly works")
+        .replace("Token table", "T");
+    save(&d, "p.toml", &easier);
+    let v = ok(d.path(), &["plan", "diff", "p.toml"]);
+    assert_eq!(v["items"][1]["needs_person"], true);
+    let e = fails(d.path(), &["plan", "apply", "p.toml"]);
+    assert_eq!(e, (1, "personOnly".into()));
+    save(&d, "p.toml", PLAN);
+    let v = ok(d.path(), &["plan", "diff", "p.toml"]);
+    assert_eq!(changes(&v), ["m same", "g same", "a same", "b same"]);
+    // Adding a check is allowed, but the goal goes back to a person.
+    save(&d, "p.toml", &PLAN.replace("[\"true\"", "['true', 'false'"));
+    let v = ok(d.path(), &["plan", "apply", "p.toml"]);
+    assert_eq!(v["approve"], serde_json::json!([g]));
+    assert_eq!(ok(d.path(), &["show", &g])["state"], "draft");
+}
+#[test]
+fn finished_work_is_not_changed_by_a_file() {
+    let (d, _, g, t) = planned("true");
+    ok(d.path(), &["claim", &t]);
+    ok(d.path(), &["close", &t]);
+    let text =
+        format!("asd = 1\nplan = 'x'\n[[tasks]]\nkey = '{t}'\nparent = '{g}'\ntitle = 'Changed'\n");
+    save(&d, "p.toml", &text);
+    let v = ok(d.path(), &["plan", "apply", "p.toml"]);
+    assert_eq!(v["items"][0]["change"], "done");
+    assert_eq!(ok(d.path(), &["show", &t])["title"], "Token table");
+}
+#[test]
+fn exported_work_applies_without_changes() {
+    let d = project();
+    let run = |a: &str, more: &[&str]| {
+        let a: Vec<&str> = a.split(' ').chain(more.iter().copied()).collect();
+        ok(d.path(), &a)
+    };
+    let c = id(&run("campaign new C --owner jane", &[]));
+    let body = "Line\n\n\"quoted\" '''x'''\n";
+    let m = id(&run("mission new M --parent", &[&c, "--body", body]));
+    let shell = ["--check", "sh -c 'a  && b'", "--manual-check", "Good?"];
+    let g = id(&run(
+        "goal new G --check true --parent",
+        &[&[m.as_str()], &shell[..]].concat(),
+    ));
+    run(
+        "check add",
+        &[
+            &g,
+            "--command",
+            "x",
+            "--expect",
+            "3",
+            "--timeout",
+            "90s",
+            "--optional",
+        ],
+    );
+    let a = id(&run("task new A --priority 0 --parent", &[&g]));
+    let b = id(&run("task new B --parent", &[&g, "--blocked-by", &a]));
+    for root in [&c, &m, &g, &b] {
+        let f = format!("{root}.toml");
+        run("plan export", &[root, "--out", &f]);
+        let v = run("plan diff", &[&f]);
+        assert!(changes(&v).iter().all(|c| c.ends_with(" same")), "{v}");
+        assert_eq!(v["left_alone"], serde_json::json!([]), "{v}");
+        // An export never overwrites someone's file.
+        assert_eq!(fails(d.path(), &["plan", "export", root, "--out", &f]).0, 2);
+    }
+    // Work that came from a file keeps its plan name and keys.
+    save(&d, "p.toml", PLAN);
+    let v = run("plan apply p.toml", &[]);
+    let o = asd(d.path(), &["plan", "export", &id(&v["items"][0])]);
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert!(text.contains("plan = \"reset\""), "{text}");
+    assert!(text.contains("blocked_by = [\"a\"]"), "{text}");
+}
+#[test]
+fn the_example_works_and_planning_mode_shows_it() {
+    let d = project();
+    ok(d.path(), &["plan", "new", "p.toml"]);
+    assert_eq!(fails(d.path(), &["plan", "new", "p.toml"]).0, 2);
     let v = ok(d.path(), &["plan", "apply", "p.toml"]);
     assert_eq!(v["items"].as_array().unwrap().len(), 4);
-    assert_eq!(v["items"][3]["key"], "b");
+    assert_eq!(v["goals_without_checks"], serde_json::json!([]));
+    let o = asd(d.path(), &["prime", "--mode", "plan"]);
+    let text = String::from_utf8(o.stdout).unwrap();
+    for want in ["asd plan apply", "asd = 1", &id(&v["items"][0])] {
+        assert!(text.contains(want), "{want}: {text}");
+    }
+    let s = ok(d.path(), &["plan", "schema"]);
+    assert_eq!(s["additionalProperties"], false);
+}
+#[test]
+fn json_and_stdin_work_too() {
+    use std::{io::Write, process::Stdio};
+    let d = project();
+    let json = r#"{"asd":1,"plan":"j","missions":[{"key":"m","title":"M"}]}"#;
+    save(&d, "p.json", json);
+    let v = ok(d.path(), &["plan", "diff", "p.json"]);
+    assert_eq!(changes(&v), ["m new"]);
+    let toml = "asd = 1\nplan = 'j'\n[[missions]]\nkey = 'm'\ntitle = 'M'\n";
+    for text in [json, toml] {
+        let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_asd"))
+            .args(["plan", "apply", "-"])
+            .current_dir(d.path())
+            .env("ASD_ACTOR", "agent:test")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        c.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+        assert!(c.wait().unwrap().success());
+    }
+    assert_eq!(ok(d.path(), &["status"])["items"], 1);
 }
 #[test]
 fn approval_shows_every_command_and_needs_the_right_answer() {

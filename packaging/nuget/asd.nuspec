@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MachineInk.Asd: the tool pointer package. DotnetToolSettings.xml maps each runtime identifier to its MachineInk.Asd.[rid] package, and dotnet tool install downloads only that one. -->
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>MachineInk.Asd</id>
+    <version>$version$</version>
+    <title>asd: agentic software delivery</title>
+    <authors>Machine Ink</authors>
+    <owners>Machine Ink</owners>
+    <description>The asd command as a .NET tool: plan, claim, verify and close work with coding agents. Native binary for Linux and macOS, x64 and arm64. Needs the .NET 10 SDK or later. On Windows, use WSL.</description>
+    <license type="expression">Apache-2.0</license>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectUrl>https://github.com/machineink/asd</projectUrl>
+    <repository type="git" url="https://github.com/machineink/asd.git" commit="$commit$" />
+    <readme>README.md</readme>
+    <copyright>Copyright 2026 Machine Ink and asd contributors</copyright>
+    <tags>agents tasks planning delivery cli native</tags>
+    <packageTypes>
+      <packageType name="DotnetTool" />
+    </packageTypes>
+  </metadata>
+  <files>
+    <file src="**" target="" />
+  </files>
+</package>

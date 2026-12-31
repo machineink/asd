@@ -1,0 +1,41 @@
+name: build asd
+description: Builds the release binary for one target. Linux builds are static (musl).
+inputs:
+  target:
+    description: Rust target.
+    required: true
+outputs:
+  bin-dir:
+    description: Folder that holds the binary.
+    value: target/${{ inputs.target }}/release
+runs:
+  using: composite
+  steps:
+    - name: musl C toolchain and zlib (DoltLite is C and links zlib)
+      if: contains(inputs.target, 'linux-musl')
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y -q musl-tools
+        scripts/musl-zlib.sh "$RUNNER_TEMP/musl"
+        t=${TARGET//-/_}
+        {
+          echo "CC_$t=musl-gcc"
+          echo "CFLAGS_$t=-g0 -I$RUNNER_TEMP/musl/include"
+          echo "RUSTFLAGS=-L native=$RUNNER_TEMP/musl/lib"
+        } >> "$GITHUB_ENV"
+    - shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: cargo build --release --locked --target "$TARGET" -p asd
+    - name: The Linux binary is statically linked
+      if: contains(inputs.target, 'linux-musl')
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        f=target/$TARGET/release/asd
+        file "$f"
+        file "$f" | grep -Eq 'statically linked|static-pie linked'

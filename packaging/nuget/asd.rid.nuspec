@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MachineInk.Asd.[rid]: the native executable for one platform, run directly (Runner=executable), so no .NET runtime is involved. -->
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>MachineInk.Asd.$rid$</id>
+    <version>$version$</version>
+    <title>asd ($rid$)</title>
+    <authors>Machine Ink</authors>
+    <owners>Machine Ink</owners>
+    <description>The native asd executable for $rid$. Install the MachineInk.Asd package instead: `dotnet tool install -g MachineInk.Asd` picks this one on $rid$.</description>
+    <license type="expression">Apache-2.0</license>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectUrl>https://github.com/machineink/asd</projectUrl>
+    <repository type="git" url="https://github.com/machineink/asd.git" commit="$commit$" />
+    <readme>README.md</readme>
+    <copyright>Copyright 2026 Machine Ink and asd contributors</copyright>
+    <tags>agents tasks planning delivery cli native</tags>
+    <packageTypes>
+      <packageType name="DotnetToolRidPackage" />
+    </packageTypes>
+  </metadata>
+  <files>
+    <file src="**" target="" />
+  </files>
+</package>

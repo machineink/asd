@@ -3,6 +3,7 @@
 mod check;
 mod cli;
 mod doctor;
+mod manifest;
 mod out;
 mod person;
 mod plan;
@@ -14,7 +15,7 @@ mod view;
 mod work;
 
 use crate::cli::{
-    CheckCmd, Cli, Command, ConflictCmd, DepCmd, ImportCmd, KindArg, Make, MakeBug, MakeGoal,
+    CheckCmd, Cli, Command, ConflictCmd, DepCmd, ImportCmd, KindArg, Make, MakeBug, MakeGoal, Mode,
     PlanCmd, StateArg,
 };
 use crate::out::{CmdResult, Fail, emit, exit};
@@ -106,6 +107,11 @@ fn run(cli: Cli) -> CmdResult {
             };
             return out::print(&serde_json::to_string_pretty(&v).unwrap_or_default());
         }
+        Command::Plan(PlanCmd::New { file }) => return plan::template(file.as_deref()),
+        Command::Plan(PlanCmd::Schema) => {
+            let v = manifest::Manifest::schema();
+            return out::print(&serde_json::to_string_pretty(&v).unwrap_or_default());
+        }
         Command::Init { remote } => return plan::init(&here, remote.as_deref()),
         Command::Doctor { fix } => return doctor::doctor(&here, *fix),
         _ => {}
@@ -144,7 +150,12 @@ fn run(cli: Cli) -> CmdResult {
             };
             plan::create(&p, Kind::Bug, new, x)
         }
-        Command::Plan(PlanCmd::Apply { file }) => plan::apply(&p, &file),
+        Command::Plan(c) => match c {
+            PlanCmd::New { .. } | PlanCmd::Schema => Ok(exit::OK),
+            PlanCmd::Diff { file } => plan::apply(&p, &file, true),
+            PlanCmd::Apply { file } => plan::apply(&p, &file, false),
+            PlanCmd::Export { id, out } => plan::export(&p, &id, out.as_deref()),
+        },
         Command::Dep(DepCmd::Add { blocker, blocks }) => {
             p.store.add_block(&blocker, &blocks, now(), &p.actor)?;
             p.tidy();
@@ -179,7 +190,10 @@ fn run(cli: Cli) -> CmdResult {
             under,
         } => view::list(&p, k.map(kind), s.map(state), under.as_deref()),
         Command::Status { id } => view::status(&p, id.as_deref()),
-        Command::Prime { goal, budget } => prime::prime(&p, goal.as_deref(), budget),
+        Command::Prime { mode, goal, budget } => match mode {
+            Mode::Build => prime::prime(&p, goal.as_deref(), budget),
+            Mode::Plan => prime::planning(&p, budget),
+        },
         Command::Ready { limit } => view::ready(&p, limit),
         Command::Claim { id, ttl } => work::claim(&p, id.as_deref(), ttl.as_deref()),
         Command::Renew { id, ttl, token } => work::renew(&p, &id, token.value, ttl.as_deref()),

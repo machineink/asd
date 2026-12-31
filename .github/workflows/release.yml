@@ -1,0 +1,350 @@
+name: release
+# Builds asd for four targets, packages it (archives, NuGet packages, the Homebrew formula), installs
+# and tests every package on native runners, and writes checksums, a software bill of materials and
+# release notes. See packaging/README.md.
+#
+# - Pushing a tag v<version> that matches Cargo.toml also creates the GitHub Release, then updates
+#   nuget.org and the Homebrew tap, each only if its secret is set.
+# - Manual runs, and pull requests that touch packaging, do everything except publish.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "packaging/**"
+      - "scripts/**"
+      - ".github/actions/**"
+      - ".github/workflows/release.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_ANALYTICS: "1"
+  HOMEBREW_NO_ENV_HINTS: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  meta:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Version from Cargo.toml; a tag must be v<version>
+        id: version
+        run: |
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Cannot read the workspace version from Cargo.toml (got '$version')"; exit 1
+          fi
+          publish=false
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            if [ "$GITHUB_REF" != "refs/tags/v$version" ]; then
+              echo "::error::$GITHUB_REF does not match the Cargo.toml version (expected tag v$version)"; exit 1
+            fi
+            publish=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "::notice title=asd $version::publish=$publish"
+
+  build:
+    name: build ${{ matrix.target }}
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+          - { target: x86_64-apple-darwin, os: macos-15-intel }
+          - { target: aarch64-apple-darwin, os: macos-26 }
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      # A release starts from a clean target directory. Rehearsals reuse the cache.
+      - uses: Swatinem/rust-cache@v2
+        if: needs.meta.outputs.publish != 'true'
+        with:
+          key: release-${{ matrix.target }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: ./.github/actions/build
+        with:
+          target: ${{ matrix.target }}
+      - name: Package
+        run: |
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python scripts/package-release.py "$VERSION" "$TARGET" "target/$TARGET/release" dist
+          ls -l dist
+      - name: The archive takes a mission from plan to accepted
+        run: |
+          mkdir "$RUNNER_TEMP/x"
+          tar -xzf "dist/asd-$VERSION-$TARGET.tar.gz" -C "$RUNNER_TEMP/x"
+          bin=$RUNNER_TEMP/x/asd-$VERSION-$TARGET/asd
+          python scripts/install-test.py "$bin" "$VERSION"
+          ASD=$bin scripts/smoke-test.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archive-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+
+  nuget-pack:
+    needs: [meta, build]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: archive-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: packaging/nuget/pack.sh dist "$VERSION" nupkg
+      - name: Package contents
+        run: |
+          for p in nupkg/*.nupkg; do echo "== $p"; unzip -l "$p" | grep -v -e '_rels/' -e 'package/services' -e 'Content_Types'; done
+          test "$(unzip -Z1 "nupkg/MachineInk.Asd.Native.$VERSION.nupkg" | grep -c '^runtimes/.*/native/asd$')" = 4
+          test "$(ls nupkg/*.nupkg | wc -l)" = 6
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nupkg
+          path: nupkg/*.nupkg
+          if-no-files-found: error
+          compression-level: 0
+
+  nuget-test:
+    name: nuget-test ${{ matrix.os }}
+    needs: [meta, nuget-pack]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: nupkg
+          path: nupkg
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Install from a local feed, never nuget.org, and complete a mission
+        run: |
+          feed=$PWD/nupkg
+          mkdir "$RUNNER_TEMP/n" && cd "$RUNNER_TEMP/n"
+          # The oldest supported SDK, even where the image has a newer default.
+          echo '{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }' > global.json
+          dotnet --version | grep '^10\.'
+          printf '<?xml version="1.0" encoding="utf-8"?><configuration><packageSources><clear /><add key="local" value="%s" /></packageSources></configuration>' "$feed" > nuget.config
+          dotnet tool install --global MachineInk.Asd --version "$VERSION" --configfile nuget.config
+          dotnet tool list --global
+          python3 "$GITHUB_WORKSPACE/scripts/install-test.py" "$HOME/.dotnet/tools/asd" "$VERSION"
+      - name: MachineInk.Asd.Native works as its README says
+        run: |
+          mkdir "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
+          cp "$RUNNER_TEMP/n/global.json" .
+          dotnet new console --no-restore
+          # The README's code, asking for the version instead of the ready list.
+          sed -n '/^```csharp$/,/^```$/p' "$GITHUB_WORKSPACE/packaging/nuget/native.README.md" \
+            | sed -e '1d;$d' -e 's/\["ready"\]/["version"]/' > Program.cs
+          dotnet add package MachineInk.Asd.Native --version "$VERSION" --source "$GITHUB_WORKSPACE/nupkg"
+          dotnet run | tee out.json
+          grep -q "\"version\": \"$VERSION\"" out.json
+
+  homebrew-test:
+    name: homebrew-test ${{ matrix.os }}
+    needs: [meta, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: archive-*
+          path: dist
+          merge-multiple: true
+      - uses: Homebrew/actions/setup-homebrew@main
+      - name: Style, audit, install and test from the built archives
+        run: |
+          packaging/homebrew/render.sh --url-base "file://$PWD/dist" "$VERSION" dist "$RUNNER_TEMP/asd.rb"
+          cat "$RUNNER_TEMP/asd.rb"
+          brew --version
+          brew tap-new --no-git machineink/tap
+          cp "$RUNNER_TEMP/asd.rb" "$(brew --repository machineink/tap)/Formula/asd.rb"
+          if brew commands --quiet | grep -qx trust; then brew trust machineink/tap; fi
+          brew style machineink/tap/asd
+          brew audit --strict --new --formula machineink/tap/asd
+          brew install --formula machineink/tap/asd
+          brew test machineink/tap/asd
+          python3 scripts/install-test.py "$(brew --prefix)/bin/asd" "$VERSION"
+          brew uninstall --formula asd
+
+  assemble:
+    needs: [meta, build, nuget-pack]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: archive-*
+          path: assets
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: nupkg
+          path: assets
+      - name: Software bill of materials, from Cargo.lock
+        run: |
+          cargo install cargo-cyclonedx --version 0.5.10 --locked
+          cargo cyclonedx --manifest-path bins/asd/Cargo.toml --format json --target all --override-filename asd-sbom
+          mv bins/asd/asd-sbom.json "assets/asd-$VERSION.cdx.json"
+          python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))["components"]; n={x["name"] for x in c}; assert "doltlite" in n, n; print(len(c), "components")' "assets/asd-$VERSION.cdx.json"
+      - name: SHA256SUMS
+        working-directory: assets
+        run: |
+          # 4 archives, 6 NuGet packages and the bill of materials.
+          ls -l
+          test "$(ls | wc -l)" = 11
+          sha256sum -- * | LC_ALL=C sort -k 2 > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Release notes and the Homebrew formula with release URLs
+        run: |
+          mkdir extras
+          scripts/release-notes.sh "$VERSION" > extras/release-notes.md
+          packaging/homebrew/render.sh "$VERSION" assets/SHA256SUMS extras/asd.rb
+          cat extras/release-notes.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-assets
+          path: assets/*
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-extras
+          path: extras/*
+          if-no-files-found: error
+
+  release:
+    needs: [meta, assemble, nuget-test, homebrew-test]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-assets
+          path: assets
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-extras
+          path: extras
+      - name: Build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: assets/SHA256SUMS
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=()
+          case "$VERSION" in *-*) pre=(--prerelease) ;; esac
+          gh release create "v$VERSION" -R "$GITHUB_REPOSITORY" --verify-tag --title "asd $VERSION" \
+            --notes-file extras/release-notes.md "${pre[@]}" assets/*
+
+  publish-nuget:
+    needs: [meta, release]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+    steps:
+      - if: env.NUGET_API_KEY == ''
+        run: echo "::notice title=nuget.org skipped::Set the NUGET_API_KEY secret to publish there (packaging/README.md)."
+      - uses: actions/download-artifact@v8
+        if: env.NUGET_API_KEY != ''
+        with:
+          name: nupkg
+          path: nupkg
+      - uses: actions/setup-dotnet@v6
+        if: env.NUGET_API_KEY != ''
+        with:
+          dotnet-version: 10.0.x
+      - name: dotnet nuget push
+        if: env.NUGET_API_KEY != ''
+        run: |
+          # Platform packages first, so the pointer package never names one that is missing.
+          for p in nupkg/MachineInk.Asd.{linux,osx}-*.nupkg nupkg/MachineInk.Asd.Native.*.nupkg nupkg/MachineInk.Asd.[0-9]*.nupkg; do
+            dotnet nuget push "$p" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
+
+  publish-homebrew:
+    needs: [meta, release]
+    # A pre-release would become everyone's default version.
+    if: needs.meta.outputs.publish == 'true' && !contains(needs.meta.outputs.version, '-')
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+    steps:
+      - if: env.HOMEBREW_TAP_TOKEN == ''
+        run: echo "::notice title=Homebrew tap skipped::Set the HOMEBREW_TAP_TOKEN secret to update it (packaging/README.md)."
+      - uses: actions/download-artifact@v8
+        if: env.HOMEBREW_TAP_TOKEN != ''
+        with:
+          name: release-extras
+          path: extras
+      - name: Update Formula/asd.rb in machineink/homebrew-tap
+        if: env.HOMEBREW_TAP_TOKEN != ''
+        run: |
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/machineink/homebrew-tap.git" "$RUNNER_TEMP/tap"
+          mkdir -p "$RUNNER_TEMP/tap/Formula"
+          cp extras/asd.rb "$RUNNER_TEMP/tap/Formula/asd.rb"
+          cd "$RUNNER_TEMP/tap"
+          git add Formula/asd.rb
+          if git diff --cached --quiet; then echo "::notice::Formula/asd.rb is already at $VERSION"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "asd $VERSION"
+          git push origin HEAD:main

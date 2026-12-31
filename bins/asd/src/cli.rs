@@ -93,11 +93,31 @@ pub enum MakeBug {
 /// Plan files.
 #[derive(Debug, Subcommand)]
 pub enum PlanCmd {
-    /// Create every item in a TOML or JSON file, or none of them.
-    Apply {
-        /// The file, or - for JSON on stdin.
+    /// Print a commented example to start from.
+    New {
+        /// File to write. It must not exist yet. Default: stdout.
+        file: Option<PathBuf>,
+    },
+    /// Show what applying a plan file would do, without saving anything.
+    Diff {
+        /// TOML or JSON file, or - for stdin.
         file: PathBuf,
     },
+    /// Create or update every item in a plan file, or none of them. Never removes anything.
+    Apply {
+        /// TOML or JSON file, or - for stdin.
+        file: PathBuf,
+    },
+    /// Write unfinished work as a plan file, to edit and apply again.
+    Export {
+        /// Campaign, mission, goal or task.
+        id: String,
+        /// File to write. It must not exist yet. Default: stdout.
+        #[arg(long, value_name = "FILE")]
+        out: Option<PathBuf>,
+    },
+    /// Print the plan file format as JSON Schema.
+    Schema,
 }
 /// Dependencies.
 #[derive(Debug, Subcommand)]
@@ -194,6 +214,14 @@ pub enum ExportFormat {
     /// Issues for `bd import`.
     Beads,
 }
+/// What an agent is about to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Mode {
+    /// Do the work: rules, current claim, checks and notes.
+    Build,
+    /// Plan the work: how to write a plan file, and what is planned already.
+    Plan,
+}
 /// Kind filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum KindArg {
@@ -246,7 +274,7 @@ pub enum Command {
     /// What is broken.
     #[command(subcommand)]
     Bug(MakeBug),
-    /// Create many items at once.
+    /// Plan files: a whole plan in one TOML or JSON file.
     #[command(subcommand)]
     Plan(PlanCmd),
     /// Dependencies between items.
@@ -303,6 +331,9 @@ pub enum Command {
     },
     /// Print what an agent needs to know: rules, current work, checks and notes.
     Prime {
+        /// What the agent is about to do.
+        #[arg(long, value_enum, default_value = "build")]
+        mode: Mode,
         /// Goal to describe. Default: the goal of this actor's claim.
         #[arg(long, value_name = "ID")]
         goal: Option<String>,
