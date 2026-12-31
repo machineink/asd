@@ -1,0 +1,18 @@
+[package]
+name = "asd-core"
+description = "Work model and rules for asd: kinds, states, readiness and progress. No I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/asd-core"
+include = ["src/**/*.rs", "tests/**", "README.md"]
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true

@@ -1,8 +1,171 @@
-# asd
+# asd — agentic software delivery
 
-Agentic software delivery: a command-line tool for coding agents to plan, claim, verify and close work.
+A command-line tool for coding agents to plan, claim, verify and close work, and for people to see whether it is on track. It works in the style of [beads](https://github.com/gastownhall/beads) and is a sibling of [akb](https://github.com/machineink/akb).
 
-Nothing is usable yet. Phase 1 is planned but not built.
+- **Goals close on evidence.** A goal has checks. It closes only when they pass on the current commit, whatever an agent says.
+- **Many agents, no collisions.** Claims are leases. If an agent dies, its work returns to the queue with its notes.
+- **People stay in charge.** A person approves each plan and the commands it may run, and accepts the result.
+- **No server.** Work lives in one embedded, versioned database that clones can sync and merge.
 
-- [Specification](.internal/specs/2026-12-30-asd-design.md)
-- [Phase 1 plan](.internal/plans/2026-12-30-phase-1-core.md)
+**Status:** phase 1, the core command line. There are no release packages yet. akb knowledge, MCP, the Pi extension, metrics, service levels and the web view come in later phases: see the [specification](.internal/specs/2026-12-30-asd-design.md).
+
+## Work model
+
+| Kind | Question it answers | Closes when |
+|---|---|---|
+| Campaign | Why are we doing this? | A person accepts it |
+| Mission | What will we deliver? | A person accepts it, with every goal met or cancelled |
+| Goal | What must be true? | Every required check passes on the current commit |
+| Task | What does an agent do next? | Its claim holder closes it |
+| Bug | What is broken? | Its claim holder closes it with evidence |
+
+## Install
+
+From source, with Rust 1.95 or later and a C compiler:
+
+```bash
+CFLAGS=-g0 cargo install --git https://github.com/machineink/asd asd
+```
+
+`CFLAGS=-g0` matters: without it, compiling the database engine takes over 5 minutes instead of about 45 seconds. Builds from a checkout set it for you.
+
+macOS and Linux are supported. On Windows, use WSL.
+
+## Quick start
+
+This is a real session. The person plans and approves; the agent runs with `ASD_ACTOR=agent:pi-1`.
+
+```console
+$ asd init
+$ asd mission new "Self-service password reset"
+m-cwbr1 Self-service password reset (draft: a person approves it with asd approve)
+$ asd goal new "Reset works end to end" --parent m-cwbr1 --check ./test.sh
+g-n4df3 Reset works end to end (draft: a person approves it with asd approve)
+$ asd task new "Add the token table" --parent g-n4df3
+t-j2cy8 Add the token table
+
+$ asd approve m-cwbr1
+You are about to open this plan:
+
+  m-cwbr1 [draft] mission Self-service password reset
+  g-n4df3 [draft] goal Reset works end to end
+      runs ["./test.sh"] (exit 0, 600 s)  <- not trusted on this machine yet
+  t-j2cy8 [open] task Add the token table
+
+This opens 2 draft(s) and lets agents run 1 check(s) here.
+Type m-cwbr1 to confirm: m-cwbr1
+Opened 2. Trusted 1 check(s).
+```
+
+The agent takes over:
+
+```console
+$ asd claim
+t-j2cy8 Add the token table
+Claimed until 2026-12-31T01:36:54Z. Token 80fff2c1c2e1ebfbdfe9e49eb6bdbd12
+$ asd check run g-n4df3
+failed k-5616f01499 {"argv":["./test.sh"],"expect":0,"timeout_s":600}
+The goal is not met yet.
+
+  ... the agent does the work and commits it ...
+
+$ asd check run g-n4df3
+passed k-5616f01499 {"argv":["./test.sh"],"expect":0,"timeout_s":600}
+Every required check passed. Close the goal with asd close.
+$ asd close t-j2cy8 --evidence "table and migration added"
+$ asd close g-n4df3
+```
+
+And the person accepts the mission with `asd accept m-cwbr1`. To create a whole tree at once, use `asd plan apply plan.toml`.
+
+## For agents
+
+- **Start with `asd prime`.** It prints the rules, the current claim, its goal and checks, and recent notes, within a size limit. Run it again after losing context.
+- **Give every parallel agent its own name** in `ASD_ACTOR`, such as `agent:pi-1`.
+- **Output is JSON** unless stdout is a terminal. `--json` and `--text` override that.
+- **`asd schema`** describes every command, flag and exit code as JSON. It is generated from the command definition, so it cannot drift.
+- **Errors** are `{"error": {kind, code, reason, message, hint?}}`, as in akb:
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Success |
+| `1` | A rule was broken, something was not found, or a person is needed |
+| `2` | Filesystem or database error |
+| `3` | Internal error |
+| `4` | Usage error |
+| `5` | Conflict: the claim is not yours, or sync needs a decision |
+| `6` | A check ran and did not pass |
+
+## Commands
+
+| Command | Description |
+|---|---|
+| `asd init [--remote URL]` | Create a project, or join a shared one |
+| `asd campaign\|mission\|goal\|task\|bug new` | Create one item |
+| `asd plan apply FILE` | Create many items, or none |
+| `asd approve\|accept ID` | Person only: open a plan, or accept finished work |
+| `asd show\|list\|status\|prime\|ready` | Read |
+| `asd claim\|renew\|release` | Hold work |
+| `asd note\|edit\|wait\|resume\|cancel\|reopen\|close` | Move work along |
+| `asd dep add A --blocks B` | Order work |
+| `asd check add\|run\|pass\|list` | Goal checks. `pass` is person only |
+| `asd sync`, `asd conflict list\|resolve` | Share work between clones |
+| `asd import beads FILE`, `asd export` | JSONL in and out |
+| `asd doctor [--fix]` | Find and repair problems |
+
+## Sharing work
+
+```bash
+asd sync --remote https://example.com/asd/shop   # once; file:// also works
+asd sync                                         # fetch, merge, push
+```
+
+Changes to different items, or to different fields of one item, merge by themselves. If both clones changed the same field, nothing changes until someone chooses a side. A merge that would break the plan, such as a dependency cycle, is refused.
+
+A claim is exclusive on one machine. Until the server arrives, have two machines work on different missions. Work already claimed on another machine is not offered here once it has synced.
+
+## Beads
+
+```bash
+bd export -o issues.jsonl && asd import beads issues.jsonl
+asd export --format beads --out issues.jsonl && bd import issues.jsonl
+```
+
+Epics become missions with a goal for their tasks. Imported missions are drafts: add a check to each goal, then approve them. Importing again updates and never duplicates. Claims are not imported. Notes and comments come in, but do not go back out.
+
+## Security
+
+- **Checks run only after approval on this machine.** Approval is tied to the exact command and never syncs. Changing a goal's checks sends it back to draft.
+- **Approval covers the command, not the files it runs.** If the check is `./test.sh`, an agent can still edit `test.sh`. Review changes to tests as you would any other code.
+- **Stored text is untrusted.** `asd prime` marks it as data and escapes it. Terminal output has control characters removed.
+- **Secrets are refused** in titles, bodies, notes and checks when they match a known format. This is a safety net, not a guarantee.
+- **Known limit:** an agent with full shell access runs as the same user as you. It could imitate a person at a terminal or edit the database. Person-only commands prevent mistakes, not a determined attacker. Signed-in approval comes with the server.
+
+## Crates
+
+<p align="center"><img src="docs/diagrams/crates.svg" alt="Crate dependency graph: the asd binary uses asd-store, which uses asd-check and asd-core" width="720"></p>
+
+| Crate | What |
+|---|---|
+| `asd` (`bins/asd`) | The command line |
+| `asd-store` (`crates/store`) | Items, events, claims, checks, sync, import and export |
+| `asd-check` (`crates/check`) | Runs approved checks and finds secrets |
+| `asd-core` (`crates/core`) | The rules, with no I/O |
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how they fit together and why.
+
+## Development
+
+```bash
+cargo test --workspace
+cargo clippy --workspace --all-targets
+cargo test -p asd-store --no-default-features --features sqlite   # the fallback engine
+scripts/smoke-test.sh                                             # ASD=path/to/asd
+scripts/beads-interop.sh                                          # needs bd
+```
+
+The first build compiles DoltLite, one large C file, which takes about 45 seconds.
+
+## License
+
+Apache-2.0

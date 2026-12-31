@@ -1,0 +1,74 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: CI only reads the repository.
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - name: The crate diagram is up to date
+        run: |
+          python3 scripts/gen-diagrams.py --check
+          python3 scripts/gen-diagrams.py
+          git diff --exit-code docs/diagrams
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - name: The SQLite engine stays usable
+        run: |
+          cargo clippy -p asd-store -p asd --no-default-features --features sqlite --all-targets -- -D warnings
+          cargo test -p asd-store --no-default-features --features sqlite
+          cargo test -p asd --no-default-features --features sqlite
+
+  wasm:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: asd-core builds for wasm32
+        run: cargo build -p asd-core --target wasm32-unknown-unknown
+
+  beads-interop:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install bd 1.5.0
+        run: |
+          curl -fsSL https://github.com/gastownhall/beads/releases/download/v1.5.0/beads_1.5.0_linux_amd64.tar.gz -o "$RUNNER_TEMP/bd.tgz"
+          echo "a228b6b53687bc4cf20b4af9b6519d8dec2e0032ca22715f6f9a1a0bdcccaffb  $RUNNER_TEMP/bd.tgz" | sha256sum -c
+          sudo tar -xzf "$RUNNER_TEMP/bd.tgz" -C /usr/local/bin bd
+      - run: cargo build -p asd
+      - name: Issues survive the trip through bd in both directions
+        run: scripts/beads-interop.sh
+
+  publish-dry-run:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Every crate packages and verifies (no upload)
+        run: cargo publish --workspace --dry-run

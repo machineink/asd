@@ -1,0 +1,48 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/core",
+    "crates/store",
+    "crates/check",
+    "bins/asd",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "Apache-2.0"
+repository = "https://github.com/machineink/asd"
+authors = ["Machine Ink <hello@machineink.dev>"]
+keywords = ["agents", "tasks", "planning", "delivery", "dolt"]
+categories = ["command-line-utilities", "development-tools"]
+
+[workspace.dependencies]
+# internal
+asd-core = { path = "crates/core", version = "0.1.0" }
+asd-store = { path = "crates/store", version = "0.1.0", default-features = false }
+asd-check = { path = "crates/check", version = "0.1.0" }
+
+clap = { version = "4.6", features = ["derive", "env", "wrap_help"] }
+doltlite = "=0.51.21"
+expectrl = "0.7"
+getrandom = "0.3"
+proptest = { version = "1", default-features = false, features = ["std"] }
+regex = "1"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+shlex = "1"
+tempfile = "3"
+thiserror = "2"
+toml = "0.9"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev.package.doltlite]
+opt-level = 1
+debug = false

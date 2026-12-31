@@ -1,0 +1,155 @@
+//! Import, export, doctor and sync.
+mod common;
+use common::*;
+
+const BASIC: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../testdata/beads/basic.jsonl"
+);
+
+#[test]
+fn beads_go_in_and_come_back() {
+    let d = project();
+    let v = ok(d.path(), &["import", "beads", BASIC]);
+    assert_eq!(
+        (
+            v["created"].as_i64(),
+            v["skipped"].as_array().unwrap().len()
+        ),
+        (Some(6), 2)
+    );
+    assert_eq!(ok(d.path(), &["import", "beads", BASIC])["created"], 0);
+    let out = String::from_utf8(asd(d.path(), &["export", "--format", "beads"]).stdout).unwrap();
+    assert_eq!(out.lines().count(), 4);
+    assert!(
+        out.lines()
+            .all(|l| serde_json::from_str::<serde_json::Value>(l).is_ok())
+    );
+}
+#[test]
+fn doctor_restores_from_the_export_and_keeps_the_bad_file() {
+    let d = project();
+    let m = id(&ok(d.path(), &["mission", "new", "M"]));
+    ok(d.path(), &["export", "--out", ".asd/export/work.jsonl"]);
+    assert_eq!(ok(d.path(), &["doctor"])["ok"], true);
+    let db = d.path().join(".asd/work.db");
+    std::fs::write(&db, b"not a database").unwrap();
+    let names = || {
+        let mut v: Vec<_> = std::fs::read_dir(d.path().join(".asd"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        v.sort();
+        v
+    };
+    let before = names();
+    let o = asd(d.path(), &["doctor"]);
+    assert_eq!(
+        (o.status.code(), json(&o)["ok"].as_bool()),
+        (Some(1), Some(false))
+    );
+    assert_eq!(
+        (std::fs::read(&db).unwrap(), names()),
+        (b"not a database".to_vec(), before),
+        "looking changes nothing"
+    );
+    let v = ok(d.path(), &["doctor", "--fix"]);
+    assert_eq!(v["checks"][1]["fixed"], true);
+    assert_eq!(id(&ok(d.path(), &["show", &m])), m);
+    let kept = names()
+        .into_iter()
+        .find(|n| n.starts_with("work.db.damaged-"))
+        .unwrap();
+    assert_eq!(
+        std::fs::read(d.path().join(".asd").join(kept)).unwrap(),
+        b"not a database"
+    );
+}
+#[test]
+fn doctor_never_mistakes_a_busy_project_for_a_damaged_one() {
+    let d = project();
+    let path = d.path().to_path_buf();
+    ok(&path, &["export", "--out", ".asd/export/work.jsonl"]);
+    let writer = std::thread::spawn({
+        let p = path.clone();
+        move || (0..40).for_each(|_| drop(ok(&p, &["mission", "new", "M"])))
+    });
+    while !writer.is_finished() {
+        assert_eq!(ok(&path, &["doctor", "--fix"])["checks"][1]["fixed"], false);
+    }
+    writer.join().unwrap();
+    assert_eq!(ok(&path, &["status"])["items"], 40);
+}
+#[test]
+fn doctor_without_an_export_changes_nothing() {
+    let d = project();
+    let db = d.path().join(".asd/work.db");
+    std::fs::write(&db, b"broken").unwrap();
+    assert_eq!(fails(d.path(), &["doctor", "--fix"]).0, 1);
+    assert_eq!(std::fs::read(&db).unwrap(), b"broken");
+    std::fs::create_dir_all(d.path().join(".asd/export")).unwrap();
+    std::fs::write(
+        d.path().join(".asd/export/work.jsonl"),
+        "{\"_type\":\"asd\",\"schema\":1}\n{oops",
+    )
+    .unwrap();
+    assert_eq!(fails(d.path(), &["doctor", "--fix"]).0, 1);
+    assert_eq!(std::fs::read(&db).unwrap(), b"broken");
+}
+#[test]
+fn doctor_reports_databases_tracked_by_git() {
+    let d = project();
+    git(d.path(), &["add", "-f", ".asd/work.db"]);
+    let v = json(&asd(d.path(), &["doctor"]));
+    let g = v["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "git")
+        .unwrap();
+    assert!(
+        g["detail"]
+            .as_str()
+            .unwrap()
+            .contains("git rm --cached .asd/work.db")
+    );
+}
+#[cfg(feature = "doltlite")]
+#[test]
+fn two_clones_share_work_and_settle_a_conflict() {
+    let (d, m, g, t) = planned("touch ran");
+    let url = format!("file://{}", d.path().join("remote").display());
+    assert_eq!(fails(d.path(), &["sync"]).0, 1);
+    assert_eq!(ok(d.path(), &["sync", "--remote", &url])["pushed"], true);
+    let e = tempfile::tempdir().unwrap();
+    git(e.path(), &["init", "-q", "-b", "main"]);
+    assert_eq!(ok(e.path(), &["init", "--remote", &url])["items"], 3);
+    // A plan approved over there is not trusted here.
+    assert_eq!(fails(e.path(), &["check", "run", &g]).1, "checkNotApproved");
+    assert!(!e.path().join("ran").exists());
+    ok(d.path(), &["edit", &t, "--title", "A"]);
+    ok(e.path(), &["edit", &t, "--title", "B", "--priority", "0"]);
+    ok(d.path(), &["sync"]);
+    let o = asd(e.path(), &["sync"]);
+    let v = json(&o);
+    assert_eq!(
+        (o.status.code(), v["error"]["reason"].as_str()),
+        (Some(5), Some("syncConflict"))
+    );
+    assert_eq!(v["error"]["details"][0]["theirs"], "A");
+    assert_eq!(
+        ok(e.path(), &["conflict", "list"])["conflicts"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    ok(e.path(), &["conflict", "resolve", &t, "--theirs"]);
+    ok(e.path(), &["sync"]);
+    let i = ok(e.path(), &["show", &t]);
+    assert_eq!(
+        (i["title"].as_str(), i["priority"].as_i64()),
+        (Some("A"), Some(0))
+    );
+    let _ = m;
+}

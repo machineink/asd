@@ -1,0 +1,38 @@
+[package]
+name = "asd"
+description = "asd: agentic software delivery. Plan, claim, verify and close work from the command line."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/asd"
+include = ["src/**/*.rs", "tests/**", "README.md"]
+
+[[bin]]
+name = "asd"
+path = "src/main.rs"
+
+[features]
+default = ["doltlite"]
+doltlite = ["asd-store/doltlite"]
+sqlite = ["asd-store/sqlite"]
+
+[dependencies]
+asd-core.workspace = true
+asd-check.workspace = true
+asd-store.workspace = true
+clap.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+shlex.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+expectrl.workspace = true
+tempfile.workspace = true

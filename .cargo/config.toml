@@ -1,0 +1,4 @@
+# DoltLite is one 23 MB C file. Setting CFLAGS stops the `cc` crate adding -Wall -Wextra, whose
+# analysis passes take the compile from about 45 seconds to over 5 minutes.
+[env]
+CFLAGS = "-g0"

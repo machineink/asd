@@ -1,0 +1,20 @@
+name: nightly
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stress:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: 16 processes, 5,000 tasks, no duplicate claims
+        run: ASD_TEST_TASKS=5000 cargo test -p asd-store --test claims many_processes
+      - name: ready, claim and close stay fast with 10,000 items
+        run: cargo test -p asd-store --test perf -- --ignored --nocapture

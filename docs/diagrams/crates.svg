@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="490" viewBox="0 0 760 490" role="img" aria-labelledby="t d">
+  <title id="t">asd crate dependency graph</title>
+  <desc id="d">The asd binary uses asd-store, which uses asd-check and asd-core.</desc>
+  <style>
+    .bg { fill: #ffffff; }
+    .title { font: 600 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .sub, .desc { font: 13px -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #59636e; }
+    .name { font: 600 15px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+    .ext { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #59636e; }
+    .wasm { fill: #ddf4ff; stroke: #0969da; }
+    .native { fill: #f6f8fa; stroke: #8c959f; }
+    .bin { fill: #fff8c5; stroke: #9a6700; }
+    .line { stroke: #59636e; stroke-width: 1.5; fill: none; }
+    .arrow { fill: #59636e; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0d1117; }
+      .title, .name { fill: #f0f6fc; }
+      .sub, .desc, .ext { fill: #9198a1; }
+      .wasm { fill: #0c2d6b; stroke: #4493f8; }
+      .native { fill: #151b23; stroke: #656c76; }
+      .bin { fill: #3d2e00; stroke: #d29922; }
+      .line { stroke: #9198a1; }
+      .arrow { fill: #9198a1; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="arrow" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+  <rect class="bg" width="100%" height="100%"/>
+  <text x="40" y="40" class="title" text-anchor="start">asd workspace: crates and dependencies</text>
+  <text x="40" y="62" class="sub" text-anchor="start">An arrow means “uses directly”. Yellow is a binary; blue has no I/O and builds for WebAssembly.</text>
+  <path d="M380.0,174 C380.0,202.0 380.0,202.0 380.0,228" class="line" marker-end="url(#arrow)"/>
+  <path d="M380.0,314 C380.0,342.0 220.0,342.0 220.0,368" class="line" marker-end="url(#arrow)"/>
+  <path d="M380.0,314 C380.0,342.0 540.0,342.0 540.0,368" class="line" marker-end="url(#arrow)"/>
+  <rect x="250" y="90" width="260" height="84" rx="8" stroke-width="1.5" class="bin"/>
+  <text x="380.0" y="120" class="name" text-anchor="middle">asd</text>
+  <text x="380.0" y="140" class="desc" text-anchor="middle">command line</text>
+  <text x="380.0" y="158" class="ext" text-anchor="middle">clap</text>
+  <rect x="250" y="230" width="260" height="84" rx="8" stroke-width="1.5" class="native"/>
+  <text x="380.0" y="260" class="name" text-anchor="middle">asd-store</text>
+  <text x="380.0" y="280" class="desc" text-anchor="middle">items, events, claims, sync</text>
+  <text x="380.0" y="298" class="ext" text-anchor="middle">doltlite or rusqlite</text>
+  <rect x="90" y="370" width="260" height="84" rx="8" stroke-width="1.5" class="native"/>
+  <text x="220.0" y="400" class="name" text-anchor="middle">asd-check</text>
+  <text x="220.0" y="420" class="desc" text-anchor="middle">runs approved checks</text>
+  <text x="220.0" y="438" class="ext" text-anchor="middle">sha2 · regex</text>
+  <rect x="410" y="370" width="260" height="84" rx="8" stroke-width="1.5" class="wasm"/>
+  <text x="540.0" y="408" class="name" text-anchor="middle">asd-core</text>
+  <text x="540.0" y="428" class="desc" text-anchor="middle">rules, with no I/O</text>
+</svg>
