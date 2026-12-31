@@ -509,6 +509,15 @@ pub enum Command {
         #[arg(long, value_name = "FILE")]
         out: Option<PathBuf>,
     },
+    /// Serve the tools for coding agents over MCP, on stdin and stdout.
+    Mcp {
+        /// Offer only the tools that change nothing.
+        #[arg(long)]
+        read_only: bool,
+        /// Project to serve. Default: the current folder.
+        #[arg(long, value_name = "FOLDER")]
+        project: Option<PathBuf>,
+    },
     /// Find problems, and repair them with --fix.
     Doctor {
         /// Repair what can be repaired. Damaged files are kept beside the new ones.

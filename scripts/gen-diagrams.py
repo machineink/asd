@@ -54,6 +54,7 @@ W, H, GAP = 260, 80, 32
 # Rows from the top. Each crate: name, kind, description, main external crates.
 ROWS = [
     [("asd", "bin", "command line", "clap")],
+    [("asd-mcp", "native", "13 tools for agents", "rmcp · tokio")],
     [("asd-ops", "native", "what each command does", "")],
     [("asd-knowledge", "native", "recall, lessons, one graph", "akb · oxigraph")],
     [("asd-store", "native", "items, events, claims, sync", "doltlite or rusqlite")],
@@ -67,7 +68,8 @@ CRATES = {
 }
 HEIGHT = 90 + len(ROWS) * (H + GAP)
 EDGES = [
-    ("asd", "asd-ops"),
+    ("asd", "asd-mcp"),
+    ("asd-mcp", "asd-ops"),
     ("asd-ops", "asd-knowledge"),
     ("asd-knowledge", "asd-store"),
     ("asd-store", "asd-check"),
@@ -120,7 +122,7 @@ def svg() -> str:
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="760" height="{HEIGHT}" viewBox="0 0 760 {HEIGHT}" role="img" aria-labelledby="t d">\n'
         '  <title id="t">asd crate dependency graph</title>\n'
-        '  <desc id="d">The asd binary uses asd-ops, which uses asd-knowledge, then asd-store, then asd-check and asd-core.</desc>'
+        '  <desc id="d">The asd binary uses asd-mcp, which uses asd-ops, which uses asd-knowledge, then asd-store, then asd-check and asd-core.</desc>'
         f'{STYLE}\n  <rect class="bg" width="100%" height="100%"/>\n{body}\n</svg>\n'
     )
 

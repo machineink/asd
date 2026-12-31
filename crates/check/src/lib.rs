@@ -8,7 +8,10 @@ use std::{
     os::unix::process::CommandExt,
     path::Path,
     process::{Command, Stdio},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicI32, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -153,26 +156,56 @@ pub enum CheckError {
     NotApproved(String),
     #[error("a check needs a program to run")]
     Empty,
+    #[error("stopped before it finished; nothing was recorded")]
+    Stopped,
     #[error("could not start {0}: {1}")]
     Start(String, std::io::Error),
 }
 
-/// Process group of the check running now, or 0.
-static RUNNING: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+/// Process groups of the checks running now, or 0. A signal handler may not take a lock, so this
+/// is a fixed number of slots. The MCP server can run several checks at once.
+static RUNNING: [AtomicI32; 64] = [const { AtomicI32::new(0) }; 64];
 
-extern "C" fn stop_check(signal: libc::c_int) {
-    let group = RUNNING.load(std::sync::atomic::Ordering::SeqCst);
-    // SAFETY: kill and _exit are async-signal-safe and take plain integers.
-    unsafe {
-        if group > 0 {
-            libc::kill(-group, libc::SIGKILL);
+/// Remembers a process group while it runs.
+struct Slot(Option<&'static AtomicI32>);
+impl Slot {
+    fn take(group: i32) -> Slot {
+        let free = |s: &&AtomicI32| {
+            s.compare_exchange(0, group, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+        };
+        Slot(RUNNING.iter().find(free))
+    }
+}
+impl Drop for Slot {
+    fn drop(&mut self) {
+        if let Some(s) = self.0 {
+            s.store(0, Ordering::SeqCst);
         }
-        libc::_exit(128 + signal);
+    }
+}
+/// The process is about to exit, so a check that ends now was stopped and did not fail.
+static LEAVING: AtomicBool = AtomicBool::new(false);
+/// Stop every check this process is running, before it exits. None can start afterwards.
+pub fn stop_all() {
+    LEAVING.store(true, Ordering::SeqCst);
+    for s in &RUNNING {
+        let group = s.load(Ordering::SeqCst);
+        if group > 0 {
+            // SAFETY: kill takes plain integers and is async-signal-safe.
+            unsafe { libc::kill(-group, libc::SIGKILL) };
+        }
     }
 }
 
+extern "C" fn stop_check(signal: libc::c_int) {
+    stop_all();
+    // SAFETY: _exit is async-signal-safe and takes a plain integer.
+    unsafe { libc::_exit(128 + signal) }
+}
+
 /// Make Ctrl-C, SIGTERM and SIGHUP also stop a running check. It has its own process group, so
-/// it would otherwise carry on alone. For programs that run one check at a time.
+/// it would otherwise carry on alone.
 pub fn stop_checks_on_signal() {
     for s in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
         // SAFETY: the handler only uses async-signal-safe calls.
@@ -185,11 +218,13 @@ pub fn stop_checks_on_signal() {
     }
 }
 
-/// Run `spec` in `dir`. `approved` says whether this exact hash was approved here.
+/// Run `spec` in `dir`. `approved` says whether this exact hash was approved here. Setting `stop`
+/// ends the check and everything it started.
 pub fn run(
     spec: &CommandSpec,
     dir: &Path,
     approved: impl Fn(&str) -> bool,
+    stop: &AtomicBool,
 ) -> Result<Run, CheckError> {
     let hash = spec.hash();
     if !approved(&hash) {
@@ -215,7 +250,7 @@ pub fn run(
     let mut child = cmd
         .spawn()
         .map_err(|e| CheckError::Start(prog.clone(), e))?;
-    RUNNING.store(child.id() as i32, std::sync::atomic::Ordering::SeqCst);
+    let slot = Slot::take(child.id() as i32);
     drop(cmd); // closes our copies of the pipe
     let shared = Arc::new(Mutex::new((Vec::new(), Sha256::new())));
     let sink = shared.clone();
@@ -239,7 +274,9 @@ pub fn run(
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break Some(s),
-            Ok(None) if start.elapsed() < limit => std::thread::sleep(Duration::from_millis(20)),
+            Ok(None) if start.elapsed() < limit && !stop.load(Ordering::SeqCst) => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
             _ => break None,
         }
     };
@@ -248,9 +285,12 @@ pub fn run(
     unsafe {
         libc::kill(-(child.id() as i32), libc::SIGKILL);
     }
-    RUNNING.store(0, std::sync::atomic::Ordering::SeqCst);
+    drop(slot);
     let _ = child.wait();
     let _ = reader.join();
+    if LEAVING.load(Ordering::SeqCst) || (status.is_none() && stop.load(Ordering::SeqCst)) {
+        return Err(CheckError::Stopped);
+    }
     let (bytes, digest) = {
         let s = shared.lock().unwrap();
         (s.0.clone(), s.1.clone().finalize())
@@ -274,6 +314,7 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    static GO: AtomicBool = AtomicBool::new(false);
     fn sh(s: &str, timeout_s: u64) -> CommandSpec {
         CommandSpec {
             argv: vec!["sh".into(), "-c".into(), s.into()],
@@ -285,7 +326,7 @@ mod tests {
     fn unapproved_checks_never_start() {
         let d = tempfile::tempdir().unwrap();
         assert!(matches!(
-            run(&sh("touch ran", 5), d.path(), |_| false),
+            run(&sh("touch ran", 5), d.path(), |_| false, &GO),
             Err(CheckError::NotApproved(_))
         ));
         assert!(!d.path().join("ran").exists());
@@ -310,6 +351,7 @@ mod tests {
             &sh("echo out; echo err >&2; exit 3", 5),
             Path::new("."),
             |_| true,
+            &GO,
         )
         .unwrap();
         assert_eq!((r.outcome, r.exit_code), (Outcome::Failed, Some(3)));
@@ -325,6 +367,7 @@ mod tests {
             },
             Path::new("."),
             |_| true,
+            &GO,
         )
         .unwrap();
         assert_eq!(r.output, "$HOME; rm x\n");
@@ -332,9 +375,12 @@ mod tests {
     #[test]
     fn a_timeout_stops_grandchildren() {
         let d = tempfile::tempdir().unwrap();
-        let r = run(&sh("(sleep 3; touch late) & sleep 30", 1), d.path(), |_| {
-            true
-        })
+        let r = run(
+            &sh("(sleep 3; touch late) & sleep 30", 1),
+            d.path(),
+            |_| true,
+            &GO,
+        )
         .unwrap();
         assert_eq!(r.outcome, Outcome::TimedOut);
         assert!(r.duration < Duration::from_millis(2500), "{:?}", r.duration);
@@ -347,8 +393,29 @@ mod tests {
             &sh("head -c 300000 /dev/zero | tr '\\0' a; echo END", 10),
             Path::new("."),
             |_| true,
+            &GO,
         )
         .unwrap();
         assert!(r.output.len() <= MAX_OUTPUT && r.output.ends_with("END\n"));
+    }
+    #[test]
+    fn a_stopped_check_leaves_nothing_running() {
+        let d = tempfile::tempdir().unwrap();
+        let stop = AtomicBool::new(false);
+        let r = std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(Duration::from_millis(300));
+                stop.store(true, Ordering::SeqCst);
+            });
+            run(
+                &sh("(sleep 2; touch late) & sleep 30", 60),
+                d.path(),
+                |_| true,
+                &stop,
+            )
+        });
+        assert!(matches!(r, Err(CheckError::Stopped)));
+        std::thread::sleep(Duration::from_millis(2200));
+        assert!(!d.path().join("late").exists());
     }
 }
