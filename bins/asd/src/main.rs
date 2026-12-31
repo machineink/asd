@@ -1,34 +1,30 @@
 //! `asd`: agentic software delivery from the command line.
 
-mod check;
 mod cli;
-mod doctor;
 mod guide;
-mod manifest;
 mod out;
 mod person;
-mod plan;
-mod prime;
-mod project;
 mod schema;
-mod share;
-mod view;
-mod work;
 
 use crate::cli::{
-    CheckCmd, Cli, Command, ConflictCmd, DepCmd, ImportCmd, KindArg, Make, MakeBug, MakeGoal, Mode,
-    PlanCmd, StateArg,
+    CheckCmd, Cli, Command, ConflictCmd, DepCmd, ExportFormat, ImportCmd, KindArg, Make, MakeBug,
+    MakeGoal, Mode, NewArgs, PlanCmd, StateArg,
 };
-use crate::out::{CmdResult, Fail, emit, exit};
-use crate::plan::Extra;
-use crate::project::{Project, now};
 use asd_core::{
     model::Kind,
     state::{Action, State},
 };
+use asd_ops::{
+    Fail, Out, Project, Reply, check, doctor, emit, exit, manifest,
+    plan::{self, Extra},
+    prime,
+    project::now,
+    share, view, work,
+};
 use asd_store::Edit;
 use clap::{CommandFactory, Parser};
 use serde_json::json;
+use std::{io::Read, path::Path};
 
 fn main() {
     let cli = match Cli::try_parse() {
@@ -49,13 +45,12 @@ fn main() {
                 .collect::<Vec<_>>()
                 .join(" ");
             let f = Fail::usage(first).hint(guide::hint(std::env::args().skip(1)));
-            std::process::exit(out::fail(&f));
+            std::process::exit(out::show(Err(f)));
         }
     };
     out::choose(cli.json, cli.text);
     asd_check::stop_checks_on_signal();
-    let code = run(cli).unwrap_or_else(|e| out::fail(&e));
-    std::process::exit(code);
+    std::process::exit(out::show(run(cli)));
 }
 
 fn kind(k: KindArg) -> Kind {
@@ -78,10 +73,43 @@ fn state(s: StateArg) -> State {
     }
 }
 
-fn run(cli: Cli) -> CmdResult {
+impl From<NewArgs> for plan::New {
+    fn from(n: NewArgs) -> Self {
+        plan::New {
+            title: n.title,
+            parent: n.parent,
+            body: n.body,
+            priority: n.priority,
+            owner: n.owner,
+            blocked_by: n.blocked_by,
+        }
+    }
+}
+/// Everything on stdin, up to a limit no real input reaches.
+fn stdin() -> Result<String, Fail> {
+    let mut text = String::new();
+    std::io::stdin()
+        .take(16 << 20)
+        .read_to_string(&mut text)
+        .map_err(|e| Fail::io(format!("stdin: {e}")))?;
+    Ok(text)
+}
+fn plan_file(file: &Path) -> Result<manifest::Manifest, Fail> {
+    if file == Path::new("-") {
+        plan::parse(&stdin()?)
+    } else {
+        plan::read(file)
+    }
+}
+fn json_text(v: &serde_json::Value) -> Out {
+    Ok(Reply::raw(
+        serde_json::to_string_pretty(v).unwrap_or_default(),
+    ))
+}
+
+fn run(cli: Cli) -> Out {
     let Some(cmd) = cli.command else {
-        let _ = Cli::command().print_help();
-        return Ok(exit::OK);
+        return Ok(Reply::raw(Cli::command().render_help().to_string()));
     };
     let here = std::env::current_dir().map_err(|e| Fail::io(format!("current directory: {e}")))?;
     let engine = if cfg!(feature = "doltlite") {
@@ -98,7 +126,7 @@ fn run(cli: Cli) -> CmdResult {
                 || format!("asd {v} ({engine})"),
             );
         }
-        Command::Guide { name } => return guide::guide(name, cli.json),
+        Command::Guide { name } => return guide::guide(name),
         Command::Schema { command } => {
             let v = match command.as_slice() {
                 [] => schema::root(),
@@ -107,25 +135,26 @@ fn run(cli: Cli) -> CmdResult {
                     schema::find(&n).ok_or_else(|| Fail::usage(format!("unknown command {n:?}")))?
                 }
             };
-            return out::print(&serde_json::to_string_pretty(&v).unwrap_or_default());
+            return json_text(&v);
         }
         Command::Plan(PlanCmd::New { file }) => return plan::template(file.as_deref()),
         Command::Plan(PlanCmd::Schema) => {
             let v = manifest::Manifest::schema();
-            return out::print(&serde_json::to_string_pretty(&v).unwrap_or_default());
+            return json_text(&v);
         }
         Command::Init { remote } => return plan::init(&here, remote.as_deref()),
         Command::Doctor { fix } => return doctor::doctor(&here, *fix),
         _ => {}
     }
-    let p = Project::open(&here, cli.actor.as_deref())?;
-    let make = |k, Make::New(n): Make| plan::create(&p, k, n, Extra::default());
+    let p = Project::open(&here, person::actor(cli.actor.as_deref(), &here)?)?;
+    let make = |k, Make::New(n): Make| plan::create(&p, k, n.into(), Extra::default());
     match cmd {
+        // Handled above.
         Command::Version
         | Command::Guide { .. }
         | Command::Schema { .. }
         | Command::Init { .. }
-        | Command::Doctor { .. } => Ok(exit::OK),
+        | Command::Doctor { .. } => Ok(Reply::raw("")),
         Command::Campaign(m) => make(Kind::Campaign, m),
         Command::Mission(m) => make(Kind::Mission, m),
         Command::Task(m) => make(Kind::Task, m),
@@ -139,7 +168,7 @@ fn run(cli: Cli) -> CmdResult {
                 manual: manual_check,
                 ..Default::default()
             };
-            plan::create(&p, Kind::Goal, new, x)
+            plan::create(&p, Kind::Goal, new.into(), x)
         }
         Command::Bug(MakeBug::New {
             new,
@@ -151,12 +180,12 @@ fn run(cli: Cli) -> CmdResult {
                 caused_by,
                 ..Default::default()
             };
-            plan::create(&p, Kind::Bug, new, x)
+            plan::create(&p, Kind::Bug, new.into(), x)
         }
         Command::Plan(c) => match c {
-            PlanCmd::New { .. } | PlanCmd::Schema => Ok(exit::OK),
-            PlanCmd::Diff { file } => plan::apply(&p, &file, true),
-            PlanCmd::Apply { file } => plan::apply(&p, &file, false),
+            PlanCmd::New { .. } | PlanCmd::Schema => Ok(Reply::raw("")),
+            PlanCmd::Diff { file } => plan::apply(&p, &plan_file(&file)?, true),
+            PlanCmd::Apply { file } => plan::apply(&p, &plan_file(&file)?, false),
             PlanCmd::Export { id, out } => plan::export(&p, &id, out.as_deref()),
         },
         Command::Dep(DepCmd::Add { blocker, blocks }) => {
@@ -184,8 +213,8 @@ fn run(cli: Cli) -> CmdResult {
                 owner,
             },
         ),
-        Command::Approve { id } => plan::approve(&p, &id),
-        Command::Accept { id } => plan::accept(&p, &id),
+        Command::Approve { id } => person::approve(&p, &id),
+        Command::Accept { id } => person::accept(&p, &id),
         Command::Show { id } => view::show(&p, &id),
         Command::List {
             kind: k,
@@ -200,7 +229,11 @@ fn run(cli: Cli) -> CmdResult {
         Command::Ready { limit } => view::ready(&p, limit),
         Command::Claim { id, ttl } => work::claim(&p, id.as_deref(), ttl.as_deref()),
         Command::Renew { id, ttl, token } => work::renew(&p, &id, token.value, ttl.as_deref()),
-        Command::Release { id, token, force } => work::release(&p, &id, token.value, force),
+        Command::Release {
+            id, force: true, ..
+        } => person::force_release(&p, &id),
+        Command::Release { id, token, .. } => work::release(&p, &id, token.value),
+        Command::Note { id, note } if note == "-" => work::note(&p, &id, stdin()?.trim_end()),
         Command::Note { id, note } => work::note(&p, &id, &note),
         Command::Wait { id, reason, token } => {
             work::with_reason(&p, &id, Action::Wait, &reason, token.value)
@@ -233,13 +266,26 @@ fn run(cli: Cli) -> CmdResult {
                 optional,
             ),
             CheckCmd::Run { goal, only } => check::run(&p, &goal, &only),
-            CheckCmd::Pass { goal, check } => check::pass(&p, &goal, &check),
+            CheckCmd::Pass { goal, check } => person::pass(&p, &goal, &check),
             CheckCmd::List { goal } => check::list(&p, &goal),
         },
         Command::Sync { remote } => share::sync(p, remote.as_deref()),
         Command::Conflict(ConflictCmd::List) => share::conflicts(&p),
         Command::Conflict(ConflictCmd::Resolve { id, ours, .. }) => share::resolve(&p, &id, ours),
-        Command::Import(ImportCmd::Beads { file }) => share::import_beads(&p, &file),
-        Command::Export { format, out } => share::export(&p, format, out.as_deref()),
+        Command::Import(ImportCmd::Beads { file }) if file == Path::new("-") => {
+            share::import_beads(&p, std::io::stdin().lock())
+        }
+        Command::Import(ImportCmd::Beads { file }) => {
+            let f = std::fs::File::open(&file)
+                .map_err(|e| Fail::io(format!("{}: {e}", file.display())))?;
+            share::import_beads(&p, std::io::BufReader::new(f))
+        }
+        Command::Export { format, out } => {
+            let f = match format {
+                ExportFormat::Jsonl => share::Format::Jsonl,
+                ExportFormat::Beads => share::Format::Beads,
+            };
+            share::export(&p, f, out.as_deref())
+        }
     }
 }

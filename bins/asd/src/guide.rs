@@ -4,8 +4,8 @@
 //! examples here are tested: every command they mention must exist, and every example must parse.
 
 use crate::cli::Cli;
-use crate::out::{CmdResult, EXIT_CODES, Fail, exit, print};
 use crate::schema;
+use asd_ops::{EXIT_CODES, Fail, Out, Reply};
 use clap::{Command, CommandFactory};
 use serde_json::{Value, json};
 
@@ -498,7 +498,7 @@ fn command(path: &str, v: &Value) -> String {
 }
 
 /// Print the index, a topic or a command.
-pub fn guide(name: &[String], as_json: bool) -> CmdResult {
+pub fn guide(name: &[String]) -> Out {
     let name = name.join(" ");
     // `asd guide asd close` and `asd guide close` both make sense.
     let name = name.trim().trim_start_matches("asd ").to_string();
@@ -513,12 +513,11 @@ pub fn guide(name: &[String], as_json: bool) -> CmdResult {
                 .hint("asd guide lists every topic and command"));
         }
     };
-    if as_json {
-        let v = json!({"name": name, "text": body, "command": found});
-        return print(&serde_json::to_string_pretty(&v).unwrap_or_default());
-    }
     // Text also when piped: this is for reading, and asd schema is for programs.
-    print(body.trim_end()).map(|_| exit::OK)
+    Ok(Reply::reading(
+        json!({"name": name, "text": body, "command": found}),
+        body,
+    ))
 }
 
 /// Where to read about the command a person or agent was trying to run.
@@ -558,7 +557,7 @@ mod tests {
     #[test]
     fn every_command_mentioned_exists() {
         let mut texts: Vec<String> = TOPICS.iter().map(|t| t.2.into()).collect();
-        texts.extend([crate::prime::RULES, crate::prime::PLANNING].map(String::from));
+        texts.extend([asd_ops::prime::RULES, asd_ops::prime::PLANNING].map(String::from));
         // Not in the published crate, where these files are missing.
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
         texts.extend(
@@ -605,7 +604,7 @@ mod tests {
             );
             for e in *examples {
                 assert!(e.starts_with(&format!("asd {path}")), "{e}");
-                let words = crate::plan::argv(e).unwrap();
+                let words = asd_ops::plan::argv(e).unwrap();
                 Cli::try_parse_from(words).unwrap_or_else(|x| panic!("{e}: {x}"));
             }
         }

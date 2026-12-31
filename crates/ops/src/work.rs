@@ -1,9 +1,8 @@
 //! The agent loop: claim, renew, release, note, wait, resume, cancel, reopen, close.
 
-use crate::out::{CmdResult, Fail, emit, line};
-use crate::person;
 use crate::project::{Project, duration, now};
 use crate::view::{claim_json, item_json};
+use crate::{Fail, Out, emit, line};
 use asd_core::{
     model::{Item, Kind},
     state::Action,
@@ -11,7 +10,6 @@ use asd_core::{
 };
 use asd_store::StoreError;
 use serde_json::{Value, json};
-use std::io::Read;
 
 fn ttl(p: &Project, given: Option<&str>) -> Result<i64, Fail> {
     duration(given.unwrap_or(&p.config.claim_ttl))
@@ -32,12 +30,13 @@ fn token(p: &Project, id: &str, given: Option<String>) -> Result<String, Fail> {
         .token_for(id, &p.actor, now())?
         .ok_or_else(|| StoreError::ClaimLost(id.into()).into())
 }
-fn done(p: &Project, i: &Item, verb: &str) -> CmdResult {
+/// Tidy up and describe the item.
+pub fn done(p: &Project, i: &Item, verb: &str) -> Out {
     p.tidy();
     emit(&item_json(i), || format!("{verb} {}", i.id))
 }
 
-pub fn claim(p: &Project, id: Option<&str>, ttl_arg: Option<&str>) -> CmdResult {
+pub fn claim(p: &Project, id: Option<&str>, ttl_arg: Option<&str>) -> Out {
     let ms = ttl(p, ttl_arg)?;
     let t = now();
     if let Some(id) = id {
@@ -56,7 +55,7 @@ pub fn claim(p: &Project, id: Option<&str>, ttl_arg: Option<&str>) -> CmdResult 
             });
         };
         return Err(Fail::new(
-            crate::out::exit::CONFLICT,
+            crate::exit::CONFLICT,
             "notReady",
             format!("{id} cannot be claimed now"),
         )
@@ -77,7 +76,7 @@ pub fn claim(p: &Project, id: Option<&str>, ttl_arg: Option<&str>) -> CmdResult 
     })
 }
 
-pub fn renew(p: &Project, id: &str, given: Option<String>, ttl_arg: Option<&str>) -> CmdResult {
+pub fn renew(p: &Project, id: &str, given: Option<String>, ttl_arg: Option<&str>) -> Out {
     let ms = ttl(p, ttl_arg)?;
     let until = p.store.renew(id, &token(p, id, given)?, now(), ms)?;
     let until = time::format(until);
@@ -103,21 +102,7 @@ fn end(
     Ok(i)
 }
 
-pub fn release(p: &Project, id: &str, given: Option<String>, force: bool) -> CmdResult {
-    if force {
-        person::require(&p.actor, "taking a claim from someone")?;
-        let i = p.store.item(id)?;
-        let holder = p
-            .store
-            .lease(id, now())?
-            .map_or("another machine or an expired claim".into(), |c| {
-                line(&c.actor)
-            });
-        eprintln!("{} {} is held by {holder}", i.id, line(&i.title));
-        person::confirm("Release it? Work in progress may be lost.", id)?;
-        let i = p.store.force_release(id, now(), &p.actor, "by hand")?;
-        return done(p, &i, "Released");
-    }
+pub fn release(p: &Project, id: &str, given: Option<String>) -> Out {
     let t = token(p, id, given)?;
     let i = p
         .store
@@ -125,17 +110,7 @@ pub fn release(p: &Project, id: &str, given: Option<String>, force: bool) -> Cmd
     done(p, &i, "Released")
 }
 
-pub fn note(p: &Project, id: &str, text: &str) -> CmdResult {
-    let mut buf = String::new();
-    let text = if text == "-" {
-        std::io::stdin()
-            .take(1 << 20)
-            .read_to_string(&mut buf)
-            .map_err(|e| Fail::io(format!("stdin: {e}")))?;
-        buf.trim_end()
-    } else {
-        text
-    };
+pub fn note(p: &Project, id: &str, text: &str) -> Out {
     p.store.note(id, text, now(), &p.actor)?;
     p.tidy();
     emit(&json!({"item": id, "noted": true}), || {
@@ -149,7 +124,7 @@ pub fn with_reason(
     action: Action,
     reason: &str,
     given: Option<String>,
-) -> CmdResult {
+) -> Out {
     if reason.trim().is_empty() {
         return Err(Fail::usage("a reason is required"));
     }
@@ -157,14 +132,14 @@ pub fn with_reason(
     done(p, &i, i.state.as_str())
 }
 
-pub fn resume(p: &Project, id: &str) -> CmdResult {
+pub fn resume(p: &Project, id: &str) -> Out {
     let i = p
         .store
         .act(id, Action::Resume, now(), &p.actor, &json!({}))?;
     done(p, &i, "Resumed")
 }
 
-pub fn close(p: &Project, id: &str, evidence: Option<&str>, given: Option<String>) -> CmdResult {
+pub fn close(p: &Project, id: &str, evidence: Option<&str>, given: Option<String>) -> Out {
     let i = p.store.item(id)?;
     match i.kind {
         Kind::Goal => {

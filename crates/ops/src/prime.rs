@@ -4,9 +4,9 @@
 //! inside marked blocks, so a reader can tell them from asd's own instructions.
 
 use crate::manifest::TEMPLATE;
-use crate::out::{CmdResult, clean, emit, print};
 use crate::project::{Project, now};
 use crate::work;
+use crate::{Out, Reply, clean};
 use asd_core::{
     model::{Item, Kind},
     state::State,
@@ -108,18 +108,16 @@ fn describe(p: &Project, i: &Item, room: usize) -> String {
     )
 }
 
-/// Print and finish. Text is the default even when piped, because hooks read this.
-fn show(p: &Project, o: String) -> CmdResult {
-    if std::env::args().any(|a| a == "--json") {
-        return emit(&json!({"text": o, "claims": work::claims(p)?}), || {
-            o.clone()
-        });
-    }
-    print(&o)
+/// Text is the default even when piped, because hooks read this.
+fn show(p: &Project, o: String) -> Out {
+    Ok(Reply::reading(
+        json!({"text": o, "claims": work::claims(p)?}),
+        o,
+    ))
 }
 
 /// What an agent needs before it writes a plan.
-pub fn planning(p: &Project, budget: usize) -> CmdResult {
+pub fn planning(p: &Project, budget: usize) -> Out {
     let max = budget.clamp(600, 50_000) * 4;
     let mut o = format!("{PLANNING}\n## Example\n\n```toml\n{TEMPLATE}```\n");
     o += "\n## Already planned\n\n";
@@ -154,7 +152,7 @@ pub fn planning(p: &Project, budget: usize) -> CmdResult {
     show(p, o)
 }
 
-pub fn prime(p: &Project, goal: Option<&str>, budget: usize) -> CmdResult {
+pub fn prime(p: &Project, goal: Option<&str>, budget: usize) -> Out {
     let max = budget.clamp(600, 50_000) * 4;
     let t = now();
     let mine: Vec<_> = p

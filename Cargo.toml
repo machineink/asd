@@ -5,6 +5,7 @@ members = [
     "crates/store",
     "crates/check",
     "crates/knowledge",
+    "crates/ops",
     "bins/asd",
 ]
 
@@ -24,6 +25,7 @@ asd-core = { path = "crates/core", version = "0.1.0" }
 asd-store = { path = "crates/store", version = "0.1.0", default-features = false }
 asd-check = { path = "crates/check", version = "0.1.0" }
 
+asd-ops = { path = "crates/ops", version = "0.1.0", default-features = false }
 asd-knowledge = { path = "crates/knowledge", version = "0.1.0" }
 
 # akb. Only asd-knowledge may use these. Pinned to a commit because v0.1.0 has no write lock.

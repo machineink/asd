@@ -1,6 +1,6 @@
 //! The plan manifest: one TOML or JSON file that holds a whole plan.
 
-use crate::out::Fail;
+use crate::Fail;
 use crate::plan::argv;
 use crate::project;
 use asd_check::{CheckSpec, CommandSpec, ManualSpec};

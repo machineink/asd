@@ -1,21 +1,19 @@
 //! Planning: init, new, plan manifests, edit, approve, accept.
 
-use crate::cli::NewArgs;
 use crate::manifest::{self, Check, Manifest};
-use crate::out::{CmdResult, Fail, emit, line, print};
-use crate::person;
 use crate::project::{self, Config, Project, now};
 use crate::view::item_json;
+use crate::{Fail, Out, Reply, emit, line};
 use asd_check::{CheckSpec, CommandSpec, ManualSpec};
 use asd_core::model::{Item, Kind};
 use asd_core::state::State;
 use asd_store::{Change, Edit, Entry, Plan, PlanItem, Store};
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 
-pub fn init(start: &Path, remote: Option<&str>) -> CmdResult {
+pub fn init(start: &Path, remote: Option<&str>) -> Out {
     let (home, _) = project::home(start);
     let dir = home.join(".asd");
     let io = |e: std::io::Error| Fail::io(format!("{}: {e}", dir.display()));
@@ -93,7 +91,17 @@ pub struct Extra {
     pub caused_by: Option<String>,
 }
 
-pub fn create(p: &Project, kind: Kind, n: NewArgs, x: Extra) -> CmdResult {
+/// Fields every new item has.
+pub struct New {
+    pub title: String,
+    pub parent: Option<String>,
+    pub body: String,
+    pub priority: i64,
+    pub owner: Option<String>,
+    pub blocked_by: Vec<String>,
+}
+
+pub fn create(p: &Project, kind: Kind, n: New, x: Extra) -> Out {
     let mut checks = vec![];
     for c in &x.checks {
         checks.push(command_check(c, 0, "10m")?);
@@ -130,25 +138,22 @@ pub fn create(p: &Project, kind: Kind, n: NewArgs, x: Extra) -> CmdResult {
     })
 }
 
-/// Read a manifest. `-` is stdin, where JSON starts with a brace and anything else is TOML.
-fn read(file: &Path) -> Result<Manifest, Fail> {
+/// Read a manifest from a file. Its name says whether it is JSON or TOML.
+pub fn read(file: &Path) -> Result<Manifest, Fail> {
     let name = file.display();
-    if file == Path::new("-") {
-        let mut text = String::new();
-        std::io::stdin()
-            .read_to_string(&mut text)
-            .map_err(|e| Fail::io(format!("stdin: {e}")))?;
-        return Manifest::parse(&text, text.trim_start().starts_with('{'), "stdin");
-    }
     let text = std::fs::read_to_string(file).map_err(|e| Fail::io(format!("{name}: {e}")))?;
     let json = file.extension().is_some_and(|e| e == "json");
     Manifest::parse(&text, json, &name.to_string())
 }
+/// Read a manifest that has no name: JSON starts with a brace, and anything else is TOML.
+pub fn parse(text: &str) -> Result<Manifest, Fail> {
+    Manifest::parse(text, text.trim_start().starts_with('{'), "stdin")
+}
 
-/// Write to a file that must not exist yet, or to stdout.
-fn write_new(file: Option<&Path>, text: &str) -> CmdResult {
+/// Write to a file that must not exist yet, or give the text back.
+fn write_new(file: Option<&Path>, text: &str) -> Out {
     let Some(f) = file else {
-        return print(text);
+        return Ok(Reply::raw(text));
     };
     let io = |e: std::io::Error| Fail::io(format!("{}: {e}", f.display()));
     std::fs::OpenOptions::new()
@@ -160,13 +165,12 @@ fn write_new(file: Option<&Path>, text: &str) -> CmdResult {
     emit(&json!({"file": f}), || format!("Wrote {}", f.display()))
 }
 
-pub fn template(file: Option<&Path>) -> CmdResult {
+pub fn template(file: Option<&Path>) -> Out {
     write_new(file, manifest::TEMPLATE)
 }
 
 /// Apply a manifest, or with `preview` show what applying it would do.
-pub fn apply(p: &Project, file: &Path, preview: bool) -> CmdResult {
-    let m = read(file)?;
+pub fn apply(p: &Project, m: &Manifest, preview: bool) -> Out {
     let entries = m.entries()?;
     let r = p
         .store
@@ -273,7 +277,7 @@ fn depth(all: &[Entry], e: &Entry) -> usize {
 }
 
 /// Write existing work as a manifest, to edit and apply again.
-pub fn export(p: &Project, id: &str, file: Option<&Path>) -> CmdResult {
+pub fn export(p: &Project, id: &str, file: Option<&Path>) -> Out {
     let tree: Vec<Item> = p.store.subtree(id)?;
     let root = &tree[0];
     if root.state.is_done() {
@@ -357,86 +361,11 @@ pub fn export(p: &Project, id: &str, file: Option<&Path>) -> CmdResult {
     write_new(file, &text)
 }
 
-pub fn edit(p: &Project, id: &str, e: &Edit) -> CmdResult {
+pub fn edit(p: &Project, id: &str, e: &Edit) -> Out {
     if serde_json::to_value(e).is_ok_and(|v| v == json!({})) {
         return Err(Fail::usage("nothing to change"));
     }
     let i = p.store.edit(id, e, now(), &p.actor)?;
     p.tidy();
     emit(&item_json(&i), || format!("Updated {}", i.id))
-}
-
-pub fn approve(p: &Project, id: &str) -> CmdResult {
-    person::require(&p.actor, "approving a plan")?;
-    let tree = p.store.subtree(id)?;
-    if tree[0].kind.claimable() {
-        return Err(Fail::rule(format!(
-            "{id} is a {}; approve its goal or mission",
-            tree[0].kind.as_str()
-        )));
-    }
-    let (mut hashes, mut drafts) = (vec![], 0);
-    eprintln!("You are about to open this plan:\n");
-    let mut depths: HashMap<&str, usize> = HashMap::new();
-    for i in &tree {
-        let above = i.parent.as_deref().and_then(|p| depths.get(p));
-        let depth = above.map_or(0, |d| d + 1);
-        depths.insert(&i.id, depth);
-        if i.state.is_done() {
-            continue;
-        }
-        let pad = "  ".repeat(depth + 1);
-        drafts += usize::from(i.state == State::Draft);
-        eprintln!(
-            "{pad}{} [{}] {} {}",
-            i.id,
-            i.state.as_str(),
-            i.kind.as_str(),
-            line(&i.title)
-        );
-        for c in p.store.checks(&i.id)? {
-            let new = if p.store.is_approved(&c.hash)? {
-                ""
-            } else {
-                "  <- not trusted on this machine yet"
-            };
-            let verb = match c.spec {
-                CheckSpec::Command(_) => "runs ",
-                CheckSpec::Manual(_) => "",
-            };
-            eprintln!("{pad}    {verb}{}{new}", line(&c.spec.describe()));
-            hashes.push(c.hash);
-        }
-    }
-    eprintln!();
-    person::confirm(
-        &format!(
-            "This opens {drafts} draft(s) and lets agents run {} check(s) here.",
-            hashes.len()
-        ),
-        id,
-    )?;
-    let opened = p.store.approve_tree(id, &hashes, now(), &p.actor)?;
-    p.tidy();
-    let v = json!({"opened": opened.iter().map(item_json).collect::<Vec<_>>(), "checks_trusted": hashes.len()});
-    emit(&v, || {
-        format!(
-            "Opened {}. Trusted {} check(s).",
-            opened.len(),
-            hashes.len()
-        )
-    })
-}
-
-pub fn accept(p: &Project, id: &str) -> CmdResult {
-    person::require(&p.actor, "accepting work")?;
-    let i: Item = p.store.item(id)?;
-    eprintln!("{} {} {}", i.id, i.kind.as_str(), line(&i.title));
-    for k in p.store.subtree(id)?.iter().filter(|k| k.kind == Kind::Goal) {
-        eprintln!("  {} [{}] {}", k.id, k.state.as_str(), line(&k.title));
-    }
-    person::confirm("Accept this as finished?", id)?;
-    let i = p.store.accept(id, now(), &p.actor)?;
-    p.tidy();
-    emit(&item_json(&i), || format!("Accepted {}", i.id))
 }

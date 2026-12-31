@@ -1,10 +1,9 @@
 //! Goal checks: add, run, answer and list.
 
-use crate::out::{CmdResult, Fail, clean, emit, exit, line};
-use crate::person;
 use crate::plan::command_check;
 use crate::project::{Project, now};
 use crate::view::check_json;
+use crate::{Fail, Out, clean, emit, exit, line};
 use asd_check::{CheckSpec, ManualSpec, Outcome, secrets};
 use asd_store::{CheckState, RunRecord, StoreError, Tree};
 use serde_json::{Value, json};
@@ -20,7 +19,7 @@ pub fn add(
     expect: i32,
     timeout: &str,
     optional: bool,
-) -> CmdResult {
+) -> Out {
     let spec = match (command, manual) {
         (Some(c), _) => command_check(c, expect, timeout)?,
         (None, Some(manual)) => CheckSpec::Manual(ManualSpec { manual }),
@@ -48,7 +47,7 @@ fn tail(s: &str) -> String {
     s[at..].to_string()
 }
 
-pub fn run(p: &Project, goal: &str, only: &[String]) -> CmdResult {
+pub fn run(p: &Project, goal: &str, only: &[String]) -> Out {
     let defs = p.store.checks(goal)?;
     if defs.is_empty() {
         p.store.item(goal)?;
@@ -131,44 +130,11 @@ pub fn run(p: &Project, goal: &str, only: &[String]) -> CmdResult {
         } else {
             "The goal is not met yet."
         }
-    })?;
-    Ok(if failed { exit::CHECK } else { exit::OK })
-}
-
-pub fn pass(p: &Project, goal: &str, check: &str) -> CmdResult {
-    person::require(&p.actor, "answering a manual check")?;
-    let d = p
-        .store
-        .checks(goal)?
-        .into_iter()
-        .find(|d| d.id == check)
-        .ok_or_else(|| StoreError::NotFound(format!("check {check}")))?;
-    let CheckSpec::Manual(m) = &d.spec else {
-        return Err(Fail::rule(format!(
-            "{check} is a command; use asd check run"
-        )));
-    };
-    person::confirm(
-        &format!("{}\nConfirm this is true.", line(&m.manual)),
-        check,
-    )?;
-    let r = RunRecord {
-        check: d.id.clone(),
-        hash: d.hash.clone(),
-        tree: p.tree(),
-        outcome: "passed".into(),
-        exit_code: None,
-        duration_ms: 0,
-        output_hash: String::new(),
-    };
-    p.store.record_run(&r, now(), &p.actor)?;
-    p.tidy();
-    emit(&json!({"check": d.id, "outcome": "passed"}), || {
-        format!("Recorded for {goal}")
     })
+    .map(|r| r.exit(if failed { exit::CHECK } else { exit::OK }))
 }
 
-pub fn list(p: &Project, goal: &str) -> CmdResult {
+pub fn list(p: &Project, goal: &str) -> Out {
     p.store.item(goal)?;
     let tree = p.tree();
     let mut checks = vec![];

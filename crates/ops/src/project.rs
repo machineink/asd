@@ -1,10 +1,9 @@
 //! Finding the project, who is acting, and the state of the repository.
 
-use crate::out::{Fail, exit};
+use crate::{Fail, exit};
 use asd_store::{Store, Tree};
 use serde::{Deserialize, Serialize};
 use std::{
-    io::IsTerminal,
     path::{Path, PathBuf},
     process::Command,
     time::{SystemTime, UNIX_EPOCH},
@@ -60,7 +59,7 @@ pub fn duration(s: &str) -> Result<i64, Fail> {
     }
 }
 
-fn git(dir: &Path, args: &[&str]) -> Option<String> {
+pub fn git(dir: &Path, args: &[&str]) -> Option<String> {
     let o = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -96,34 +95,14 @@ fn locate(start: &Path) -> (Option<PathBuf>, PathBuf) {
     (up, top)
 }
 
-/// Is a person at the keyboard?
-pub fn at_terminal() -> bool {
-    std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
-}
-
-/// Who is acting. `human:` needs a terminal, so a pipeline cannot claim to be a person.
-pub fn actor(given: Option<&str>, dir: &Path) -> Result<String, Fail> {
-    let Some(a) = given else {
-        return Ok(if at_terminal() {
-            let name = git(dir, &["config", "user.name"]).filter(|n| !n.is_empty());
-            format!("human:{}", name.unwrap_or_else(|| "unknown".into()))
-        } else {
-            "agent:unknown".into()
-        });
-    };
+/// Check the form of an actor's name. Whether a person may be claimed is for the interface to
+/// decide: only a terminal can tell.
+pub fn parse_actor(a: &str) -> Result<String, Fail> {
     let ok = matches!(a.split_once(':'), Some(("human" | "agent" | "process", n)) if !n.trim().is_empty());
     if !ok || a.len() > 200 || a.chars().any(char::is_control) {
         return Err(Fail::usage(format!(
             "actor {a:?} must look like agent:NAME, process:NAME or human:NAME"
         )));
-    }
-    if a.starts_with("human:") && !at_terminal() {
-        return Err(Fail::new(
-            exit::USAGE,
-            "personNeedsTerminal",
-            "acting as a person needs a terminal",
-        )
-        .hint("agents use agent:NAME"));
     }
     Ok(a.into())
 }
@@ -154,9 +133,10 @@ pub fn read_config(dir: &Path) -> Result<Config, Fail> {
 }
 
 impl Project {
-    pub fn open(start: &Path, who: Option<&str>) -> Result<Project, Fail> {
+    /// `actor` is already checked: the command line asks for a terminal before it accepts a
+    /// person, and the MCP server refuses people.
+    pub fn open(start: &Path, actor: String) -> Result<Project, Fail> {
         let (dir, top) = find_dir(start)?;
-        let actor = actor(who, &top)?;
         let config = read_config(&dir)?;
         let store = Store::open(&dir)?;
         Ok(Project {

@@ -2,7 +2,7 @@
 //! so it can never drift from the real command surface.
 
 use crate::cli::Cli;
-use crate::out::{EXIT_CODES, exit};
+use asd_ops::{EXIT_CODES, exit};
 use clap::{ArgAction, Command, CommandFactory};
 use serde_json::{Value, json};
 
