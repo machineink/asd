@@ -155,7 +155,7 @@ checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
 
 [[package]]
 name = "asd"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "asd-check",
  "asd-core",
@@ -172,7 +172,7 @@ dependencies = [
 
 [[package]]
 name = "asd-check"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "regex",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "asd-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "thiserror",
@@ -193,7 +193,7 @@ dependencies = [
 
 [[package]]
 name = "asd-knowledge"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "akb-aixf",
  "akb-memory",
@@ -212,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "asd-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "asd-check",
  "asd-core",
@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "asd-ops"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "asd-check",
  "asd-core",
@@ -241,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "asd-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "asd-check",
  "asd-core",

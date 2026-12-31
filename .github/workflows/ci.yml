@@ -64,6 +64,31 @@ jobs:
       - name: Issues survive the trip through bd in both directions
         run: scripts/beads-interop.sh
 
+  pi-extension:
+    name: pi extension (${{ matrix.pi }})
+    runs-on: ubuntu-24.04
+    # A new pi must not block a change here, but we want to know.
+    continue-on-error: ${{ matrix.pi == 'latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        pi: [pinned, latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: cargo build -p asd
+      - run: npm ci
+        working-directory: extensions/pi-asd
+      - if: matrix.pi == 'latest'
+        run: npm install --no-save @earendil-works/pi-coding-agent@latest @earendil-works/pi-ai@latest
+        working-directory: extensions/pi-asd
+      - run: npm run typecheck && npm test
+        working-directory: extensions/pi-asd
+
   publish-dry-run:
     runs-on: ubuntu-24.04
     steps:
