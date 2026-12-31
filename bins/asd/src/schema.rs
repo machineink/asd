@@ -7,7 +7,7 @@ use clap::{ArgAction, Command, CommandFactory};
 use serde_json::{Value, json};
 
 /// Commands that change nothing.
-const READ_ONLY: [&str; 12] = [
+const READ_ONLY: [&str; 13] = [
     "version",
     "guide",
     "plan diff",
@@ -20,6 +20,7 @@ const READ_ONLY: [&str; 12] = [
     "ready",
     "check list",
     "conflict list",
+    "knowledge status",
 ];
 /// Commands only a person can run, at a terminal.
 const PERSON_ONLY: [&str; 3] = ["approve", "accept", "check pass"];
@@ -32,7 +33,16 @@ fn exit_codes(path: &str) -> Vec<i32> {
     v.push(exit::USAGE);
     if matches!(
         path,
-        "claim" | "renew" | "release" | "wait" | "cancel" | "close" | "resume" | "reopen" | "sync"
+        "claim"
+            | "renew"
+            | "release"
+            | "wait"
+            | "cancel"
+            | "close"
+            | "resume"
+            | "reopen"
+            | "learn"
+            | "sync"
     ) {
         v.push(exit::CONFLICT);
     }

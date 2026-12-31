@@ -2,7 +2,7 @@
 //! opened normally. Without `--fix` it changes nothing.
 
 use crate::project::{self, now};
-use crate::{Fail, Out, emit, exit, line};
+use crate::{Fail, Out, emit, exit, learn, line};
 use asd_store::{Store, StoreError};
 use serde_json::{Value, json};
 use std::{
@@ -183,6 +183,11 @@ pub fn doctor(start: &Path, fix: bool) -> Out {
                 )
             };
             r.add("claims", true, detail, false);
+            let here = project::read_config(&dir)
+                .ok()
+                .and_then(|c| project::inside(&top, &c.knowledge?.path).ok());
+            let (ok, detail) = learn::repair(&s, here.as_deref(), fix)?;
+            r.add("lessons", ok, detail, false);
             let big = s.size() > 64 << 20;
             if big && fix {
                 let before = s.size() >> 20;

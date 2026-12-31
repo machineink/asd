@@ -3,6 +3,7 @@
 
 pub mod check;
 pub mod doctor;
+pub mod learn;
 pub mod manifest;
 pub mod plan;
 pub mod prime;

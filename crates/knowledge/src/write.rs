@@ -137,6 +137,10 @@ impl Bundle {
         if add_lines(&self.root.join(".gitattributes"), &["log.md merge=union"])? {
             did.push(".gitattributes".to_string());
         }
+        // akb adds this itself on the first write, and an agent must know to commit it.
+        if self.store("process:asd")?.protocol().is_none() {
+            did.push(MANIFEST.to_string());
+        }
         let registered = self
             .ontology
             .config()
@@ -254,6 +258,7 @@ impl Bundle {
                 content: text.clone(),
                 type_name: Some(l.type_name.clone()),
                 description: Some(first_sentence(text)),
+                tags: vec![l.type_name.to_lowercase().replace(' ', "-")],
                 sources,
                 links,
                 id: Some(l.id.clone()),

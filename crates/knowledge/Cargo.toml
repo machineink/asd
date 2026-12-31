@@ -19,6 +19,7 @@ doltlite = ["asd-store/doltlite"]
 sqlite = ["asd-store/sqlite"]
 
 [dependencies]
+akb-aixf.workspace = true
 akb-memory.workspace = true
 akb-okf.workspace = true
 akb-ontology.workspace = true

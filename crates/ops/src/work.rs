@@ -2,7 +2,7 @@
 
 use crate::project::{Project, duration, now};
 use crate::view::{claim_json, item_json};
-use crate::{Fail, Out, emit, line};
+use crate::{Fail, Out, emit, learn, line};
 use asd_core::{
     model::{Item, Kind},
     state::Action,
@@ -139,12 +139,29 @@ pub fn resume(p: &Project, id: &str) -> Out {
     done(p, &i, "Resumed")
 }
 
-pub fn close(p: &Project, id: &str, evidence: Option<&str>, given: Option<String>) -> Out {
+/// Close, and keep what the work taught if it taught something.
+pub fn close(
+    p: &Project,
+    id: &str,
+    evidence: Option<&str>,
+    given: Option<String>,
+    learned: Option<&str>,
+) -> Out {
+    match learned {
+        Some(text) => learn::close(p, id, text, || finish(p, id, evidence, given)),
+        None => done(p, &finish(p, id, evidence, given)?, "Closed"),
+    }
+}
+fn finish(
+    p: &Project,
+    id: &str,
+    evidence: Option<&str>,
+    given: Option<String>,
+) -> Result<Item, Fail> {
     let i = p.store.item(id)?;
     match i.kind {
         Kind::Goal => {
-            let i = p.store.close_goal(id, &p.tree(), now(), &p.actor)?;
-            return done(p, &i, "Closed");
+            return Ok(p.store.close_goal(id, &p.tree(), now(), &p.actor)?);
         }
         Kind::Mission | Kind::Campaign => {
             return Err(
@@ -168,10 +185,8 @@ pub fn close(p: &Project, id: &str, evidence: Option<&str>, given: Option<String
         }
         r => r?,
     };
-    let i = p
-        .store
-        .finish(id, &t, Action::Close, now(), &p.actor, &data)?;
-    done(p, &i, "Closed")
+    Ok(p.store
+        .finish(id, &t, Action::Close, now(), &p.actor, &data)?)
 }
 
 pub fn claims(p: &Project) -> Result<Vec<Value>, Fail> {

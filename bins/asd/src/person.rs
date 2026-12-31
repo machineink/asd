@@ -117,6 +117,7 @@ pub fn approve(p: &Project, id: &str) -> Out {
             let verb = match c.spec {
                 CheckSpec::Command(_) => "runs ",
                 CheckSpec::Manual(_) => "",
+                CheckSpec::Knowledge(_) => "checks that ",
             };
             eprintln!("{pad}    {verb}{}{new}", line(&c.spec.describe()));
             hashes.push(c.hash);

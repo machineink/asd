@@ -4,7 +4,7 @@ use crate::manifest::{self, Check, Manifest};
 use crate::project::{self, Config, Project, now};
 use crate::view::item_json;
 use crate::{Fail, Out, Reply, emit, line};
-use asd_check::{CheckSpec, CommandSpec, ManualSpec};
+use asd_check::{CheckSpec, CommandSpec, KnowledgeSpec, ManualSpec};
 use asd_core::model::{Item, Kind};
 use asd_core::state::State;
 use asd_store::{Change, Edit, Entry, Plan, PlanItem, Store};
@@ -104,6 +104,18 @@ pub fn command_check(s: &str, expect: i32, timeout: &str) -> Result<CheckSpec, F
         argv: argv(s)?,
         expect,
         timeout_s: u64::try_from(project::duration(timeout)? / 1000).unwrap_or(1),
+    }))
+}
+
+/// A bundle in this repository. The path is refused here if it could never stay inside.
+pub fn knowledge_check(path: &str) -> Result<CheckSpec, Fail> {
+    if !project::stays(path.as_ref()) {
+        return Err(Fail::rule(format!(
+            "{path:?} must be a folder inside this repository"
+        )));
+    }
+    Ok(CheckSpec::Knowledge(KnowledgeSpec {
+        knowledge: path.trim_end_matches('/').into(),
     }))
 }
 

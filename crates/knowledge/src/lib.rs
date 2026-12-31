@@ -3,6 +3,7 @@
 //! Text from a bundle was written by other people and agents. This crate returns it as it is;
 //! whoever shows it must mark it as data.
 
+mod check;
 mod write;
 
 pub use write::{Lesson, Written};

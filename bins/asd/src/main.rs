@@ -7,15 +7,15 @@ mod person;
 mod schema;
 
 use crate::cli::{
-    CheckCmd, Cli, Command, ConflictCmd, DepCmd, ExportFormat, ImportCmd, KindArg, Make, MakeBug,
-    MakeGoal, Mode, NewArgs, PlanCmd, StateArg,
+    CheckCmd, Cli, Command, ConflictCmd, DepCmd, ExportFormat, ImportCmd, KindArg, KnowledgeCmd,
+    Make, MakeBug, MakeGoal, Mode, NewArgs, PlanCmd, StateArg,
 };
 use asd_core::{
     model::Kind,
     state::{Action, State},
 };
 use asd_ops::{
-    Fail, Out, Project, Reply, check, doctor, emit, exit, manifest,
+    Fail, Out, Project, Reply, check, doctor, emit, exit, learn, manifest,
     plan::{self, Extra},
     prime,
     project::now,
@@ -258,25 +258,55 @@ fn run(cli: Cli) -> Out {
         Command::Close {
             id,
             evidence,
+            learned,
             token,
-        } => work::close(&p, &id, evidence.as_deref(), token.value),
+        } => work::close(
+            &p,
+            &id,
+            evidence.as_deref(),
+            token.value,
+            learned.as_deref(),
+        ),
+        Command::Learn {
+            id,
+            lesson,
+            about,
+            contradicts,
+            anyway,
+        } => {
+            let text = if lesson == "-" { stdin()? } else { lesson };
+            let x = learn::Learn {
+                text,
+                about,
+                contradicts,
+                anyway,
+            };
+            learn::learn(&p, &id, x)
+        }
+        Command::Knowledge(KnowledgeCmd::Init { dir }) => learn::init(&p, dir.as_deref()),
+        Command::Knowledge(KnowledgeCmd::Status) => learn::status(&p),
         Command::Check(c) => match c {
             CheckCmd::Add {
                 goal,
                 command,
                 manual,
+                knowledge,
                 expect,
                 timeout,
                 optional,
-            } => check::add(
-                &p,
-                &goal,
-                command.as_deref(),
-                manual,
-                expect,
-                &timeout,
-                optional,
-            ),
+            } => {
+                let what = match (command, manual, knowledge) {
+                    (Some(line), ..) => check::What::Command {
+                        line,
+                        expect,
+                        timeout,
+                    },
+                    (_, Some(q), _) => check::What::Manual(q),
+                    (.., Some(k)) => check::What::Knowledge(k),
+                    _ => return Err(Fail::usage("give --command, --manual or --knowledge")),
+                };
+                check::add(&p, &goal, what, optional)
+            }
             CheckCmd::Run { goal, only } => check::run(&p, &goal, &only),
             CheckCmd::Pass { goal, check } => person::pass(&p, &goal, &check),
             CheckCmd::List { goal } => check::list(&p, &goal),

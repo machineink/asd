@@ -120,6 +120,9 @@ pub(crate) fn insert_check(
         CheckSpec::Command(c) if !(1..=86_400).contains(&c.timeout_s) => {
             return rule("a check's time limit must be 1 second to 1 day");
         }
+        CheckSpec::Knowledge(k) if k.knowledge.trim().is_empty() => {
+            return rule("a knowledge check needs a folder");
+        }
         CheckSpec::Manual(m) if m.manual.trim().is_empty() => {
             return rule("a manual check needs a question");
         }

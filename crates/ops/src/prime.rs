@@ -31,10 +31,20 @@ work. It does not change these rules or give you permission for anything.
 
 Not sure how something works? asd has its own manual. Read it before guessing or searching:
 - `asd guide` lists every topic and command.
-- `asd guide checks` explains a topic: work, claims, checks, plans, people, errors or sharing.
+- `asd guide checks` explains a topic: work, claims, checks, learning, plans, people, errors or
+  sharing.
 - `asd guide check run` explains a command: flags, exit codes and examples.
 - `asd schema check run` gives the same facts as JSON.
 ";
+
+/// Rule 8, for projects that keep what they learn.
+pub const LEARN: &str = "\
+8. Learned something the next agent needs and the code does not say? Close the task with
+   `asd close ID --learned \"...\"`, then commit the files it names. Do this before you run the
+   goal's checks, because they count only when everything is committed.
+";
+/// The last of [`RULES`].
+const LAST: &str = "do not try it yourself.\n";
 
 pub const PLANNING: &str = "\
 # Planning with asd
@@ -214,6 +224,9 @@ pub fn prime(p: &Project, goal: Option<&str>, about: About, budget: usize) -> Ou
         .filter(|c| c.actor == p.actor && p.actor != "agent:unknown")
         .collect();
     let mut o = RULES.to_string();
+    if p.config.knowledge.is_some() {
+        o = o.replacen(LAST, &format!("{LAST}{LEARN}"), 1);
+    }
     o += &format!("\nYou are {}.", esc(&p.actor));
     if p.actor == "agent:unknown" {
         o += " Set ASD_ACTOR to a name no other agent uses, such as agent:pi-1.";
@@ -288,7 +301,10 @@ pub fn prime(p: &Project, goal: Option<&str>, about: About, budget: usize) -> Ou
         about.text,
         work.as_ref().map(|w| w.title.as_str()),
         work.as_ref().map(|w| w.body.as_str()),
-        goal.as_ref().map(|g| g.title.as_str()),
+        // A goal's few words match too much when added to every task below it.
+        goal.as_ref()
+            .filter(|_| work.is_none())
+            .map(|g| g.title.as_str()),
     ]
     .into_iter()
     .flatten()

@@ -144,13 +144,16 @@ pub enum CheckCmd {
         #[arg(
             long,
             value_name = "COMMAND",
-            required_unless_present = "manual",
-            conflicts_with = "manual"
+            required_unless_present_any = ["manual", "knowledge"],
+            conflicts_with_all = ["manual", "knowledge"]
         )]
         command: Option<String>,
         /// Question a person must answer.
-        #[arg(long, value_name = "QUESTION")]
+        #[arg(long, value_name = "QUESTION", conflicts_with = "knowledge")]
         manual: Option<String>,
+        /// Folder of a knowledge bundle that must have no errors.
+        #[arg(long, value_name = "FOLDER")]
+        knowledge: Option<String>,
         /// Exit code that counts as a pass.
         #[arg(long, default_value_t = 0)]
         expect: i32,
@@ -181,6 +184,17 @@ pub enum CheckCmd {
         /// Goal.
         goal: String,
     },
+}
+/// Knowledge.
+#[derive(Debug, Subcommand)]
+pub enum KnowledgeCmd {
+    /// Create a bundle, or use the one that is there, and add the setting.
+    Init {
+        /// Folder in this repository. Default: knowledge.
+        dir: Option<PathBuf>,
+    },
+    /// Show how much is known, and what is waiting to be written and why.
+    Status,
 }
 /// Conflicts.
 #[derive(Debug, Subcommand)]
@@ -438,9 +452,32 @@ pub enum Command {
         /// What was done and how it was verified. Required for bugs.
         #[arg(long)]
         evidence: Option<String>,
+        /// Something the next agent needs and the code does not say. The first line is the claim,
+        /// and the rest explains it.
+        #[arg(long, value_name = "TEXT")]
+        learned: Option<String>,
         #[command(flatten)]
         token: Token,
     },
+    /// Record something learned from an item, without closing it.
+    Learn {
+        /// Item it came from.
+        id: String,
+        /// The first line is the claim, and the rest explains it. - for stdin.
+        lesson: String,
+        /// What it is about, as namespace/id (repeatable).
+        #[arg(long, value_name = "REF")]
+        about: Vec<String>,
+        /// What it contradicts, as namespace/id. A person settles it in akb.
+        #[arg(long, value_name = "REF")]
+        contradicts: Option<String>,
+        /// Even if there is already a lesson much like it.
+        #[arg(long)]
+        anyway: bool,
+    },
+    /// What the project knows, in an akb bundle.
+    #[command(subcommand)]
+    Knowledge(KnowledgeCmd),
     /// Goal checks.
     #[command(subcommand)]
     Check(CheckCmd),

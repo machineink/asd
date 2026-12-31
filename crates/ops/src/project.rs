@@ -158,6 +158,31 @@ pub fn read_config(dir: &Path) -> Result<Config, Fail> {
     toml::from_str(&text).map_err(|e| Fail::rule(format!("{}: {}", p.display(), e.message())))
 }
 
+/// Could this path stay under the folder it is joined to? Links are looked at later.
+pub fn stays(path: &Path) -> bool {
+    let plain = |c| matches!(c, Component::Normal(_) | Component::CurDir);
+    !path.as_os_str().is_empty() && path.components().all(plain)
+}
+/// A folder under `top`. A setting or a plan comes with the repository, so it must not reach
+/// outside it.
+pub fn inside(top: &Path, path: &Path) -> Result<PathBuf, Fail> {
+    let bad = || {
+        Fail::rule(format!(
+            "{} must be a folder inside this repository",
+            path.display()
+        ))
+    };
+    if !stays(path) {
+        return Err(bad());
+    }
+    let full = top.join(path);
+    // A link inside the repository can still point outside it.
+    match (full.canonicalize(), top.canonicalize()) {
+        (Ok(f), Ok(t)) if !f.starts_with(&t) => Err(bad()),
+        _ => Ok(full),
+    }
+}
+
 impl Project {
     /// `actor` is already checked: the command line asks for a terminal before it accepts a
     /// person, and the MCP server refuses people.
@@ -173,27 +198,9 @@ impl Project {
             actor,
         })
     }
-    /// A folder in this worktree. A setting or a plan comes with the repository, so it must not
-    /// reach outside it.
+    /// A folder in this worktree.
     pub fn inside(&self, path: &Path) -> Result<PathBuf, Fail> {
-        let bad = || {
-            Fail::rule(format!(
-                "{} must be a folder inside this repository",
-                path.display()
-            ))
-        };
-        let plain = path
-            .components()
-            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
-        if path.as_os_str().is_empty() || !plain {
-            return Err(bad());
-        }
-        let full = self.top.join(path);
-        // A link inside the repository can still point outside it.
-        match (full.canonicalize(), self.top.canonicalize()) {
-            (Ok(f), Ok(t)) if !f.starts_with(&t) => Err(bad()),
-            _ => Ok(full),
-        }
+        inside(&self.top, path)
     }
     /// The knowledge bundle, if the project has one.
     pub fn bundle(&self) -> Result<Option<Bundle>, Fail> {
@@ -217,6 +224,7 @@ impl Project {
     }
     /// Housekeeping after a write. A problem here must not fail work already saved.
     pub fn tidy(&self) {
+        crate::learn::send(&self.store);
         if let Err(e) = self.store.maintain(64 << 20) {
             eprintln!("warning: housekeeping did not finish: {e}");
         }

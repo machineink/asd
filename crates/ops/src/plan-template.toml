@@ -21,6 +21,7 @@ checks = [
   "cargo test -p auth reset",                         # must exit 0; never run by a shell
   { run = "./scripts/e2e.sh", timeout = "20m" },
   { ask = "Does the email read well?" },              # a person answers
+  # { knowledge = "knowledge" },                      # an akb bundle must have no errors
 ]
 
 # What does an agent do next? Small enough to finish and verify in one sitting.
