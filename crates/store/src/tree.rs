@@ -1,6 +1,6 @@
 //! Creating and approving whole trees.
 use crate::{
-    MAX_TEXT, MAX_TITLE, Result, Store, StoreError, all, apply, check_severity, checks, event,
+    Db, MAX_TEXT, MAX_TITLE, Result, Store, StoreError, all, apply, check_severity, checks, event,
     fresh_id, get, guard, insert, insert_block, is_person, rule,
 };
 use asd_check::CheckSpec;
@@ -52,102 +52,105 @@ pub struct PlanItem {
     pub checks: Vec<CheckSpec>,
 }
 
+/// [`Store::create_tree`] inside a transaction the caller owns.
+pub(crate) fn create_in(db: &Db, plan: &Plan, now: i64, actor: &str) -> Result<Vec<Item>> {
+    for p in &plan.items {
+        if p.title.trim().is_empty() {
+            return rule("a title is required");
+        }
+        guard("title", &p.title, MAX_TITLE)?;
+        guard("body", &p.body, MAX_TEXT)?;
+        guard("owner", p.owner.as_deref().unwrap_or(""), MAX_TITLE)?;
+        check_severity(p.severity.as_deref())?;
+        if !(0..=4).contains(&p.priority) {
+            return rule("priority must be 0 to 4");
+        }
+        if !p.checks.is_empty() && p.kind != Kind::Goal {
+            return rule(format!("only goals have checks, not {:?}", p.title));
+        }
+    }
+    let (mut ids, mut used, mut keys) = (vec![], HashSet::new(), HashMap::new());
+    for (n, p) in plan.items.iter().enumerate() {
+        let id = fresh_id(db, p.kind, &|id| used.contains(id))?;
+        used.insert(id.clone());
+        if let Some(k) = &p.key
+            && keys.insert(k.as_str(), n).is_some()
+        {
+            return rule(format!("key {k:?} is used twice"));
+        }
+        ids.push(id);
+    }
+    let find = |r: &str| -> Result<(String, Kind, State)> {
+        match keys.get(r) {
+            Some(&n) => {
+                let k = plan.items[n].kind;
+                Ok((ids[n].clone(), k, k.initial_state()))
+            }
+            None => get(db, r).map(|i| (i.id, i.kind, i.state)),
+        }
+    };
+    let mut made = vec![];
+    for (p, id) in plan.items.iter().zip(&ids) {
+        let parent = p.parent.as_deref().map(find).transpose()?;
+        if !p.kind.accepts_parent(parent.as_ref().map(|p| p.1)) {
+            return rule(format!(
+                "a {} cannot sit under {}: {:?}",
+                p.kind.as_str(),
+                parent.map_or("nothing", |p| p.1.as_str()),
+                p.title
+            ));
+        }
+        if parent.as_ref().is_some_and(|p| p.2.is_done()) {
+            return rule(format!("the parent of {:?} is already done", p.title));
+        }
+        let i = Item {
+            id: id.clone(),
+            kind: p.kind,
+            parent: parent.map(|p| p.0),
+            title: p.title.trim().into(),
+            body: p.body.clone(),
+            state: p.kind.initial_state(),
+            priority: p.priority,
+            severity: p.severity.clone(),
+            owner: p.owner.clone(),
+            created_at: now,
+            updated_at: now,
+            closed_at: None,
+        };
+        insert(db, &i)?;
+        event(
+            db,
+            id,
+            now,
+            actor,
+            "created",
+            &json!({"title": i.title, "parent": i.parent}),
+        )?;
+        made.push(i);
+    }
+    for (p, id) in plan.items.iter().zip(&ids) {
+        for b in &p.blocked_by {
+            insert_block(db, &find(b)?.0, id, now, actor)?;
+        }
+        if let Some(c) = &p.caused_by {
+            let c = find(c)?.0;
+            db.query(
+                "INSERT OR IGNORE INTO dep(from_id, to_id, type) VALUES(?,?,'caused-by')",
+                &[id.as_str().into(), c.as_str().into()],
+            )?;
+            event(db, id, now, actor, "caused-by", &json!({"cause": c}))?;
+        }
+        for c in &p.checks {
+            checks::insert_check(db, id, c, true, now, actor)?;
+        }
+    }
+    Ok(made)
+}
+
 impl Store {
     /// Create every item of a plan, or none.
     pub fn create_tree(&self, plan: &Plan, now: i64, actor: &str) -> Result<Vec<Item>> {
-        for p in &plan.items {
-            if p.title.trim().is_empty() {
-                return rule("a title is required");
-            }
-            guard("title", &p.title, MAX_TITLE)?;
-            guard("body", &p.body, MAX_TEXT)?;
-            guard("owner", p.owner.as_deref().unwrap_or(""), MAX_TITLE)?;
-            check_severity(p.severity.as_deref())?;
-            if !(0..=4).contains(&p.priority) {
-                return rule("priority must be 0 to 4");
-            }
-            if !p.checks.is_empty() && p.kind != Kind::Goal {
-                return rule(format!("only goals have checks, not {:?}", p.title));
-            }
-        }
-        self.work.tx(|db| {
-            let (mut ids, mut used, mut keys) = (vec![], HashSet::new(), HashMap::new());
-            for (n, p) in plan.items.iter().enumerate() {
-                let id = fresh_id(db, p.kind, &|id| used.contains(id))?;
-                used.insert(id.clone());
-                if let Some(k) = &p.key
-                    && keys.insert(k.as_str(), n).is_some()
-                {
-                    return rule(format!("key {k:?} is used twice"));
-                }
-                ids.push(id);
-            }
-            let find = |r: &str| -> Result<(String, Kind, State)> {
-                match keys.get(r) {
-                    Some(&n) => {
-                        let k = plan.items[n].kind;
-                        Ok((ids[n].clone(), k, k.initial_state()))
-                    }
-                    None => get(db, r).map(|i| (i.id, i.kind, i.state)),
-                }
-            };
-            let mut made = vec![];
-            for (p, id) in plan.items.iter().zip(&ids) {
-                let parent = p.parent.as_deref().map(find).transpose()?;
-                if !p.kind.accepts_parent(parent.as_ref().map(|p| p.1)) {
-                    return rule(format!(
-                        "a {} cannot sit under {}: {:?}",
-                        p.kind.as_str(),
-                        parent.map_or("nothing", |p| p.1.as_str()),
-                        p.title
-                    ));
-                }
-                if parent.as_ref().is_some_and(|p| p.2.is_done()) {
-                    return rule(format!("the parent of {:?} is already done", p.title));
-                }
-                let i = Item {
-                    id: id.clone(),
-                    kind: p.kind,
-                    parent: parent.map(|p| p.0),
-                    title: p.title.trim().into(),
-                    body: p.body.clone(),
-                    state: p.kind.initial_state(),
-                    priority: p.priority,
-                    severity: p.severity.clone(),
-                    owner: p.owner.clone(),
-                    created_at: now,
-                    updated_at: now,
-                    closed_at: None,
-                };
-                insert(db, &i)?;
-                event(
-                    db,
-                    id,
-                    now,
-                    actor,
-                    "created",
-                    &json!({"title": i.title, "parent": i.parent}),
-                )?;
-                made.push(i);
-            }
-            for (p, id) in plan.items.iter().zip(&ids) {
-                for b in &p.blocked_by {
-                    insert_block(db, &find(b)?.0, id, now, actor)?;
-                }
-                if let Some(c) = &p.caused_by {
-                    let c = find(c)?.0;
-                    db.query(
-                        "INSERT OR IGNORE INTO dep(from_id, to_id, type) VALUES(?,?,'caused-by')",
-                        &[id.as_str().into(), c.as_str().into()],
-                    )?;
-                    event(db, id, now, actor, "caused-by", &json!({"cause": c}))?;
-                }
-                for c in &p.checks {
-                    checks::insert_check(db, id, c, true, now, actor)?;
-                }
-            }
-            Ok(made)
-        })
+        self.work.tx(|db| create_in(db, plan, now, actor))
     }
     /// An item and everything below it, top down.
     pub fn subtree(&self, id: &str) -> Result<Vec<Item>> {

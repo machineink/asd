@@ -7,6 +7,7 @@ mod checks;
 mod claims;
 mod db;
 mod exchange;
+mod manifest;
 pub mod schema;
 mod sync;
 mod tree;
@@ -24,6 +25,7 @@ pub use checks::{CheckDef, CheckState, RunRecord, Tree};
 pub use claims::Claim;
 pub use db::{Db, Val, hold_writes};
 pub use exchange::ImportReport;
+pub use manifest::{Applied, Change, Entry, PlanReport};
 pub use sync::{Conflict, Side, SyncReport};
 pub use tree::{Plan, PlanItem};
 
@@ -80,7 +82,7 @@ pub struct NewItem {
 }
 
 /// Changes to an item's fields. `None` leaves a field alone.
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[allow(missing_docs)]
 pub struct Edit {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -313,6 +315,46 @@ pub(crate) fn insert_block(
     )
 }
 
+/// [`Store::edit`] inside a transaction the caller owns.
+pub(crate) fn edit_in(db: &Db, id: &str, e: &Edit, now: i64, actor: &str) -> Result<Item> {
+    if let Some(t) = &e.title {
+        if t.trim().is_empty() {
+            return rule("a title is required");
+        }
+        guard("title", t, MAX_TITLE)?;
+    }
+    guard("body", e.body.as_deref().unwrap_or(""), MAX_TEXT)?;
+    guard("owner", e.owner.as_deref().unwrap_or(""), MAX_TITLE)?;
+    check_severity(e.severity.as_deref())?;
+    if e.priority.is_some_and(|p| !(0..=4).contains(&p)) {
+        return rule("priority must be 0 to 4");
+    }
+    let mut i = get(db, id)?;
+    if !i.kind.claimable() && i.state != State::Draft && !is_person(actor) {
+        return Err(StoreError::PersonOnly("changing approved plans"));
+    }
+    i.title = e.title.as_deref().map_or(i.title, |t| t.trim().into());
+    i.body = e.body.clone().unwrap_or(i.body);
+    i.priority = e.priority.unwrap_or(i.priority);
+    i.severity = e.severity.clone().or(i.severity);
+    i.owner = e.owner.clone().or(i.owner);
+    i.updated_at = now;
+    db.query(
+        "UPDATE item SET title = ?, body = ?, priority = ?, severity = ?, owner = ?, updated_at = ? WHERE id = ?",
+        &[
+            i.title.as_str().into(),
+            i.body.as_str().into(),
+            i.priority.into(),
+            i.severity.clone().into(),
+            i.owner.clone().into(),
+            now.into(),
+            id.into(),
+        ],
+    )?;
+    event(db, id, now, actor, "edit", &json!(e))?;
+    Ok(i)
+}
+
 impl Store {
     /// Open the project in `dir`, creating or migrating its databases.
     pub fn open(dir: &Path) -> Result<Store> {
@@ -406,44 +448,7 @@ impl Store {
     }
     /// Change fields. An approved campaign, mission or goal is changed only by a person.
     pub fn edit(&self, id: &str, e: &Edit, now: i64, actor: &str) -> Result<Item> {
-        if let Some(t) = &e.title {
-            if t.trim().is_empty() {
-                return rule("a title is required");
-            }
-            guard("title", t, MAX_TITLE)?;
-        }
-        guard("body", e.body.as_deref().unwrap_or(""), MAX_TEXT)?;
-        guard("owner", e.owner.as_deref().unwrap_or(""), MAX_TITLE)?;
-        check_severity(e.severity.as_deref())?;
-        if e.priority.is_some_and(|p| !(0..=4).contains(&p)) {
-            return rule("priority must be 0 to 4");
-        }
-        self.work.tx(|db| {
-            let mut i = get(db, id)?;
-            if !i.kind.claimable() && i.state != State::Draft && !is_person(actor) {
-                return Err(StoreError::PersonOnly("changing approved plans"));
-            }
-            i.title = e.title.as_deref().map_or(i.title, |t| t.trim().into());
-            i.body = e.body.clone().unwrap_or(i.body);
-            i.priority = e.priority.unwrap_or(i.priority);
-            i.severity = e.severity.clone().or(i.severity);
-            i.owner = e.owner.clone().or(i.owner);
-            i.updated_at = now;
-            db.query(
-                "UPDATE item SET title = ?, body = ?, priority = ?, severity = ?, owner = ?, updated_at = ? WHERE id = ?",
-                &[
-                    i.title.as_str().into(),
-                    i.body.as_str().into(),
-                    i.priority.into(),
-                    i.severity.clone().into(),
-                    i.owner.clone().into(),
-                    now.into(),
-                    id.into(),
-                ],
-            )?;
-            event(db, id, now, actor, "edit", &json!(e))?;
-            Ok(i)
-        })
+        self.work.tx(|db| edit_in(db, id, e, now, actor))
     }
     /// Pause, resume, cancel or reopen. Everything else has its own method, because it needs
     /// a lease, a check or a person.

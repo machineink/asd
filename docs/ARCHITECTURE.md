@@ -48,3 +48,9 @@ A merge runs as `--no-ff --no-commit` inside a transaction. This matters: a plai
 ## Two engines
 
 DoltLite is a fork of SQLite with the same SQL. Both export the same C symbols, so one binary can hold only one. `crates/store/src/db.rs` is the only file that knows which. All tests except sync run on both, so SQLite stays a working fallback. The file formats differ; `asd export` moves data between them.
+
+## Plan files
+
+`Store::apply_manifest` runs in one transaction. A preview does the same work and rolls it back, so it finds every problem that applying would. The first apply stores `plan/key` for each item in `external_ref`, which syncs, so every clone updates the same items.
+
+A file adds and changes; it never removes. If leaving a check out of a file dropped it, an agent could lower the bar for a goal by editing the file.
