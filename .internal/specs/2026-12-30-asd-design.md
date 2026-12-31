@@ -1,0 +1,589 @@
+<!-- Exported from https://claude.ai/artifact/LGUhMdYFdKJthmmBjVCVjx, which has the two diagrams. -->
+# asd: agentic software delivery specification
+
+Dec 30, 2026 · @John Bellone
+
+## Summary
+
+`asd` is a Rust command-line tool that lets coding agents plan, claim, verify and close work, and lets people see whether delivery is on target. It stores work as campaigns, missions, goals and tasks. Goals close only when their checks pass. What agents learn goes into an [akb](https://github.com/machineink/akb) knowledge bundle.
+
+Agents use it through MCP or the CLI. People use the CLI and a web view. The code lives in `machineink/asd` and uses akb as a library.
+
+| Decision | Choice | Reason |
+| --- | --- | --- |
+| Primary store | DoltLite, embedded | SQLite’s SQL, plus branch, merge and diff, with no server |
+| Fallback store | Plain SQLite, chosen at build time | Same SQL and schema if DoltLite’s beta status becomes a problem |
+| DuckDB | Analysis of exported data only | Many agent processes write at once, which DuckDB supports only through a server |
+| Knowledge | akb memory bundle | Already has provenance, trust tiers and contradiction handling |
+| Agent interface | MCP over stdio, then HTTP | Works across harnesses |
+| First harness | Pi | Its hooks can inject context and continue unfinished work |
+| Service levels | Delivery first, running services later | Delivery data already exists in the event log |
+| Platforms | macOS and Linux, x64 and arm64 | Native Windows is not required |
+| Packaging | Homebrew and NuGet | Same channels as akb |
+
+## Scope
+
+Version 1 covers one repository, many agents and one machine. Work across machines arrives with the HTTP server in phase 5.
+
+**In scope**
+
+- Plan, claim, verify and close work at four levels
+- Record progress, bugs, cost and service levels from one event log
+- Recall knowledge before work and record it after
+- Import and export beads JSONL, so existing `bd` projects can move in or out
+- Show status in a read-only web view
+
+**Out of scope**
+
+- Running or scheduling agents: harnesses do that
+- Replacing Jira or GitHub Issues: links to them are stored as external references
+- Storing prompts, transcripts or source code
+- Native Windows builds: WSL uses the Linux build
+
+## Work model
+
+Each level answers a different question, and only tasks and bugs can be claimed.
+
+| Kind | Question it answers | Required fields | Closes when |
+| --- | --- | --- | --- |
+| Campaign | Why are we doing this? | Intent, end state, owner | A person accepts it, with every mission closed or cancelled |
+| Mission | What will we deliver? | Deliverable, owner | A person accepts it, with every goal met or cancelled |
+| Goal | What must be true? | Outcome, at least one check | Every required check passes on the current commit |
+| Task | What does an agent do next? | Title, definition of done | The claim holder closes it with evidence |
+| Bug | What is broken? | Severity, how it was found | The claim holder closes it with a fix and a check |
+
+### Rules
+
+- A mission belongs to one campaign, a goal to one mission and a task to one goal. A mission may stand alone when no campaign is needed.
+- A bug may sit under a goal or a mission. It can link to the task that caused it with `caused-by`.
+- Dependencies are `blocks`, `relates-to`, `caused-by`, `discovered-from` and `supersedes`. Only `blocks` affects readiness, and a cycle of `blocks` is rejected.
+- Progress is goals met divided by goals not cancelled. Task counts appear beside it but never replace it.
+- Closed items can be reopened. Reopening is recorded and counts as rework.
+
+### States
+
+| State | Applies to | Meaning |
+| --- | --- | --- |
+| `draft` | Campaign, mission, goal | Being planned; its tasks are not ready |
+| `open` | All | Approved and available |
+| `in_progress` | Task, bug | Claimed by an actor |
+| `waiting` | Task, bug, mission | Needs something external; pauses the SLA clock and requires a reason |
+| `closed` | All | Done, met or accepted |
+| `cancelled` | All | Dropped, with a reason |
+
+Blocked is calculated from dependencies, so it cannot go stale.
+
+### Identifiers
+
+IDs are a kind prefix and a random base-32 suffix, such as `m-7k2qd` or `t-9fx3a`. Random IDs let two clones create items without colliding. The suffix grows when a project needs more room.
+
+## Architecture
+
+There are two binaries, as in akb. `asd` contains the CLI and the stdio MCP server. `asd-server` contains the web view, HTTP API, HTTP MCP and metrics endpoint. Both call the same core, and the core performs no I/O.
+
+*Diagram: Every interface goes through one core, so the rules never differ (asd architecture: interfaces, core, adapters and external systems)*
+
+Agents · Pi first, then other harnesses\
+People and CI · Terminal and pipelines\
+Browser · Read-only status view\
+asd mcp · Tools over stdio, later HTTP\
+asd CLI · JSON or text output\
+asd-server · Web view and HTTP MCP\
+asd-core · State rules, readiness, claims, progress and service-level maths\
+asd-store · Items, events, claims · SQL and migrations\
+asd-check · Runs goal checks · a person approved\
+asd-knowledge · Recalls before work, · records after it\
+asd-telemetry · Metrics and spans · from the event log\
+DoltLite files · In .asd/\
+Repo commands · Tests, lint, build\
+akb bundle · Markdown in git\
+OTel collector · Your backend
+
+### Repository layout
+
+The repository follows the [akb crate layout](https://github.com/machineink/akb): short folder names under `crates/`, packages named `asd-<folder>`, and binaries under `bins/`.
+
+```text
+machineink/asd
+├── Cargo.toml          workspace: shared version, metadata, dependencies
+├── bins/
+│   ├── asd/            CLI, JSON output, schema, stdio MCP entry point
+│   └── asd-server/     HTTP API, HTTP MCP, sign-in, metrics; web/ holds the UI
+├── crates/
+│   ├── core/           asd-core: types, state rules, readiness, SLO maths
+│   ├── store/          asd-store: Store trait, DoltLite and SQLite, migrations
+│   ├── check/          asd-check: approval and running of checks
+│   ├── knowledge/      asd-knowledge: the only crate that uses akb
+│   ├── telemetry/      asd-telemetry: metrics from events, OTLP export
+│   └── mcp/            asd-mcp: transport-neutral tools and rmcp adapter
+├── packaging/          homebrew/, nuget/, pi/
+├── deploy/             server deployment examples
+├── docs/               ARCHITECTURE.md, diagrams, this specification
+├── knowledge/          akb bundle describing asd itself
+├── scripts/            release, smoke test, diagram generation
+└── testdata/           fixtures, including beads exports
+```
+
+These akb conventions also apply:
+
+- Rust edition 2024, resolver 3, and version and metadata inherited from the workspace
+- A `README.md`, `src/` and `tests/` in each crate
+- `asd-core` receives the time as an argument and also builds for WebAssembly
+- `asd-server` has a library target, so tests can start it in-process
+- CI fails on formatting, Clippy warnings, failed tests or an outdated crate diagram
+
+The akb crates are not on crates.io. `asd` depends on them by git tag, starting with `v0.1.0`, so `asd` cannot be published to crates.io until akb is. `cargo install --git` works meanwhile.
+
+### Project files
+
+| Path | Holds | In git |
+| --- | --- | --- |
+| `.asd/config.toml` | Project ID, bundle path, policies, service levels | Yes |
+| `.asd/work.db` | Items, dependencies, checks, results, events | No, uses `asd sync` |
+| `.asd/local.db` | Claims and check approvals for this machine | No, never leaves the machine |
+| `.asd/export/work.jsonl` | Optional readable export | Yes, if enabled |
+
+All worktrees of a repository share one `.asd` directory, found through git’s common directory. Parallel agents in separate worktrees therefore see the same queue.
+
+## Storage
+
+DoltLite is the default store, and all SQL stays within what plain SQLite also accepts. The `Store` trait has two builds, `doltlite` and `sqlite`. They cannot share one binary because both export the same C symbols.
+
+### What was tested
+
+A throwaway program tested `doltlite` 0.51.21 on arm64 Linux. The other three targets are first tested in phase 1.
+
+| Test | Result |
+| --- | --- |
+| 16 processes working through 5,000 tasks | Each task claimed and closed once |
+| 8 agents killed and restarted 40 times | Items and events still agreed; unfinished work came back |
+| Space reclaimed while 8 agents worked | Safe, once writes used a queued file lock |
+| `ready` and `claim` with 10,000 items | 95 ms at the 95th percentile, debug build |
+| Two branches changing different columns of one row | Merged automatically |
+| Two clones changing the same column | Conflict reported with both values, then resolved |
+| Push and clone through a `file://` remote | Worked |
+| Static musl build of the C engine | Built, and ran commit, merge and push |
+| In-memory database and full-text index | Worked |
+| Linked with `akb-memory` in one binary | Worked |
+| Opened with standard SQLite | Failed: the file format differs |
+
+Memory mode is for tests and dry runs. DoltHub calls DoltLite [a beta](https://www.dolthub.com/blog/2026-08-31-doltlite-beta/), promises a migration path for format changes, and measures small writes at about three times SQLite’s time.
+
+### Tables
+
+| Table | Purpose |
+| --- | --- |
+| `item` | All five kinds: parent, state, priority, severity, owner, text |
+| `dep` | Typed links between items |
+| `check_def` | A goal’s checks: kind, definition, required flag, content hash |
+| `check_run` | Each result: commit, duration, outcome, output hash |
+| `event` | Append-only log of every change, with actor and time |
+| `commitment` | SLO and SLA definitions |
+| `knowledge_link` | Item to akb concept reference |
+| `knowledge_outbox` | Knowledge writes not yet confirmed |
+| `external_ref` | Jira, GitHub or beads identifiers |
+| `claim`, `check_approval` | In `local.db` only |
+
+### Write rules
+
+1. Each command opens the store, runs one immediate transaction and closes it.
+2. The item change and its event are written in the same transaction.
+3. Writers queue on a lock file. The engine’s own locks do not queue, so a busy writer could starve others past the time limit.
+4. A Dolt version is saved on approve, accept and sync, and after every 1,000 events. `event` is the record of who did what; versions are for diff and recovery.
+5. Space is reclaimed automatically once `work.db` passes 64 MB. With 10,000 items, a version per write took 301 MB after cleanup, and one per 1,000 writes took 18 MB.
+6. Claims renew only in `local.db`, so renewals never create history.
+
+### Claims
+
+A claim is a lease with a random token, 15 minutes by default. Updating or closing the item needs that token. If a lease expires, the item returns to `ready` and the next holder sees the earlier notes.
+
+### Sync
+
+`asd sync` fetches, merges and pushes. Events have random IDs, so both sides’ events are kept. If two clones changed the same field, sync stops with exit code 5 and shows both values. It never picks a winner silently.
+
+Claims are exclusive on one machine. Before phase 5, two machines should work on different missions.
+
+### DuckDB
+
+`asd export --format jsonl` feeds DuckDB, which reads JSON directly. DuckDB is not the live store because [writes from several processes need its client-server protocol](https://duckdb.org/docs/2.0/connect/concurrency). That would add a server `asd` otherwise avoids.
+
+## CLI
+
+Commands are short, never prompt an agent, and never open an editor.
+
+| Command | Does |
+| --- | --- |
+| `asd init` | Creates `.asd/`, links or creates an akb bundle |
+| `asd campaign`, `mission`, `goal`, `task`, `bug` + `new` | Creates an item; `--parent`, `--blocks`, `--json-in` |
+| `asd plan apply <file>` | Creates a whole tree from one TOML or JSON file, all or nothing |
+| `asd approve <id>` | Opens a draft and every draft under it, and approves their checks; person only |
+| `asd prime [--goal ID]` | Prints the context an agent needs, within a token budget |
+| `asd ready` | Lists claimable work in priority order |
+| `asd claim [ID]` | Claims an item, or the best ready one |
+| `asd renew`, `asd release` | Extends or gives up a claim |
+| `asd note <id>` | Adds a progress note |
+| `asd wait <id> --reason` | Pauses an item |
+| `asd check run <goal>` | Runs checks and records results |
+| `asd close <id>` | Closes with evidence; `--learned` records knowledge |
+| `asd accept <id>` | Accepts a mission or campaign; person only |
+| `asd learn` | Records knowledge without closing anything |
+| `asd status [ID]` | Shows progress, blockers and service levels |
+| `asd slo`, `asd sla` | Defines and reports commitments |
+| `asd sync`, `asd conflict` | Shares work and resolves conflicts |
+| `asd import beads`, `asd export` | Exchanges JSONL |
+| `asd mcp` | Starts the stdio MCP server; the web and HTTP server is the separate asd-server binary |
+| `asd setup pi` | Shows the Pi setup changes; `--write` applies them |
+| `asd doctor` | Finds and repairs problems |
+| `asd schema` | Describes every command as JSON |
+
+### Example
+
+```bash
+asd mission new "Self-service password reset" --owner jane
+asd goal new "Reset works end to end" --parent m-7k2qd \
+  --check "cargo test -p auth reset"
+asd task new "Add token table" --parent g-3m8xw
+asd approve m-7k2qd
+
+asd claim --json
+asd check run g-3m8xw
+asd close t-9fx3a --learned "Reset tokens must be single use"
+```
+
+### Output and exit codes
+
+Output is JSON when stdout is not a terminal or `--json` is set. Errors use akb’s envelope: `kind`, `code`, `reason`, `message` and `hint`. Codes 0 to 4 match akb.
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success |
+| 1 | Validation failed |
+| 2 | I/O error |
+| 3 | Internal error |
+| 4 | Usage error |
+| 5 | Conflict: claim lost, or sync needs a decision |
+| 6 | A check ran and failed |
+
+### Order of ready work
+
+`ready` returns open tasks and bugs with no open blocker, no live claim and an approved parent. It sorts by SLA breach risk, then priority, then age. If a mission has used its error budget, its bugs come before its tasks.
+
+### Beads
+
+Import maps epics to missions and creates one goal per epic that needs a check before it can close. Tasks, bugs, dependencies and notes carry over, and the `bd` ID becomes an external reference. Export writes issues that `bd import` accepts. Goals and campaigns become epics with labels, so a round trip keeps the structure.
+
+## Checks
+
+A goal is met when every required check has passed on the current commit with no uncommitted changes. An agent saying it is done has no effect.
+
+*Diagram: A goal closes only when its checks pass (goal loop: check, retry, close or hand to a person)*
+
+Prime and claim\
+Do the work\
+Checks pass?\
+Close the goal\
+Record knowledge\
+Retries left?\
+Wait for a person\
+yes\
+no\
+yes\
+no
+
+| Kind | Passes when |
+| --- | --- |
+| `command` | A program exits with the expected code within its time limit |
+| `knowledge` | `akb validate` reports no errors for the bundle |
+| `metric` | A stated service level is within target |
+| `manual` | A named person approves it |
+
+### Rules
+
+- A result counts only for the commit it ran on. A new commit makes it stale. A run on uncommitted changes is recorded as preliminary: it guides the agent but cannot close the goal.
+- Commands are stored as an argument list and run without a shell. They have a 10-minute default limit.
+- A check arriving through sync or an agent cannot run until a person approves its content hash on that machine. Any edit removes the approval.
+- An agent may propose changes to an approved goal’s checks. The goal returns to `draft` until a person approves them.
+- Output is truncated at 64 KB and scanned for secrets before the end of it is shown to the agent. The database keeps only its hash.
+
+## Knowledge
+
+`asd` holds the state of work, and akb holds what was learned. Neither copies the other.
+
+| Moment | What happens |
+| --- | --- |
+| `asd prime` | Searches akb with the mission, goal and task text, and adds the best current matches with their trust tier |
+| `asd close --learned` | Writes a memory with the item, commit and check result as sources |
+| `asd learn --contradicts <ref>` | Opens a contradiction in akb and leaves both claims in place |
+| Mission accepted | Writes one summary concept: intent, outcome, goals met, links to what was learned |
+| Task or note created | Nothing goes to akb |
+
+### Rules
+
+- Before writing, `asd` shows similar memories. The agent updates or links to one instead of adding a duplicate.
+- `asd` always writes as `agent:` or `process:`. Only a person using akb can mark knowledge as human-reviewed.
+- Knowledge writes take a lock on the bundle. akb’s log update reads and rewrites the whole file, so two agents writing together could lose an entry.
+- The work database and the bundle cannot share a transaction. The write is queued in `knowledge_outbox` with the close, then sent. The next command or `asd doctor` retries anything left over.
+- Each queued write has a fixed memory ID, so a retry cannot create a second copy.
+
+## MCP server
+
+`asd mcp` is the main agent interface. It has 13 tools, a small set so it uses little context.
+
+| Tool | Does | Writes |
+| --- | --- | --- |
+| `asd_prime` | Returns current context and relevant knowledge | No |
+| `asd_ready` | Lists claimable work | No |
+| `asd_show` | Returns one item with links and history | No |
+| `asd_status` | Returns progress and service levels | No |
+| `asd_create` | Creates one item or a tree, as drafts above task level | Yes |
+| `asd_claim` | Claims an item and returns its token | Yes |
+| `asd_release` | Gives up a claim | Yes |
+| `asd_note` | Records progress | Yes |
+| `asd_wait` | Pauses an item with a reason | Yes |
+| `asd_check` | Runs approved checks for a goal | Yes |
+| `asd_close` | Closes a task, bug or goal | Yes |
+| `asd_bug` | Files a bug and links its cause | Yes |
+| `asd_learn` | Records knowledge | Yes |
+
+### Rules
+
+- Approving, accepting, setting service levels and force-releasing a claim are not exposed.
+- `--read-only` hides every tool that writes.
+- The server is limited to one project and rejects paths outside it.
+- Closing twice with the same token returns the first result, so agents can retry safely.
+- `akb mcp` stays a separate server for deeper knowledge work.
+- In phase 5, `asd-server` offers the same tools over HTTP. Claims made there are exclusive across machines.
+
+## Pi and other harnesses
+
+The Pi extension makes the workflow automatic, so it does not depend on the model remembering instructions. It is published as `@machineink/asd-pi` and written against [Pi 1.5.2](https://unpkg.com/@earendil-works/pi-coding-agent@1.5.2/docs/extensions.md).
+
+| Pi hook | Extension does |
+| --- | --- |
+| Extension load | Registers `asd mcp` with `pi.registerMcpServer` |
+| `session_start` | Checks the `asd` version and restores this session’s claim |
+| `before_agent_start` | Adds `asd prime` output |
+| `turn_end` | Renews the claim; records tokens and cost |
+| `session_compact` | Marks context as lost, so the next start adds it again |
+| `agent_before_settle` | Runs the goal’s checks; on failure adds the result and requests one more run |
+| `session_shutdown` | Releases the claim if no work was recorded, otherwise leaves it to expire |
+
+### Limits on continuing
+
+- At most 3 automatic continuations per goal per session, configurable.
+- It stops early if two runs in a row produce the same failure and no file change.
+- At the limit, the item moves to `waiting` and the extension tells the person why.
+- Pressing Escape always wins. Pi skips `agent_before_settle` for an aborted run.
+- If `asd` is missing or fails, the extension warns once and Pi carries on.
+
+The footer shows the current goal, checks passed and claim time left. `/asd` opens status, and `/goal` selects or changes the goal.
+
+### Other harnesses
+
+Every MCP harness gets the 13 tools. `asd setup <harness>` prints the configuration and a session-start hook where one exists. Automatic continuation is available only where the harness has a hook for it.
+
+## Metrics and service levels
+
+Every metric is calculated from the event log, so it can be rebuilt and checked. Nothing is counted in memory by a short-lived command.
+
+### Metrics
+
+| Metric | Type | Definition |
+| --- | --- | --- |
+| `asd.item.count` | Gauge | Items by kind and state |
+| `asd.task.lead_time` | Histogram, seconds | Opened to closed |
+| `asd.task.cycle_time` | Histogram, seconds | First claim to closed |
+| `asd.goal.first_pass_ratio` | Gauge | Goals whose first full check run passed, divided by goals met |
+| `asd.check.runs` | Counter | Check runs by kind and outcome |
+| `asd.claim.expired` | Counter | Claims lost to expiry |
+| `asd.bug.opened`, `asd.bug.closed` | Counter | Bugs by severity |
+| `asd.bug.rate` | Gauge | Bugs opened divided by tasks closed, over 28 days |
+| `asd.bug.escape_ratio` | Gauge | Bugs found after mission acceptance, divided by all bugs opened |
+| `asd.bug.time_to_close` | Histogram, seconds | Opened to closed, by severity |
+| `asd.rework.ratio` | Gauge | Tasks reopened divided by tasks closed |
+| `asd.agent.tokens` | Counter | Tokens by model and direction |
+| `asd.agent.cost` | Counter, USD | Cost reported by the harness |
+| `asd.sla.breaches` | Counter | SLA commitments missed |
+| `asd.slo.budget_remaining` | Gauge, 0 to 1 | Share of error budget left |
+
+Cost per goal is a report, not a metric, because item IDs would create too many time series. IDs appear on spans only.
+
+### Export
+
+- `asd-server` exports metrics over OTLP and offers `/metrics` for Prometheus.
+- `asd metrics push` does the same once, for cron or CI.
+- Only one exporter per project should run, or totals would double.
+- Commands send spans when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. A collector failure never fails or noticeably delays a command.
+- OpenTelemetry’s own `gen_ai` names are still marked as in development, so `asd` uses its own and maps them at export.
+
+### SLOs
+
+An SLO is an internal target: a share of events that must be good over a rolling window.
+
+```toml
+[[slo]]
+id = "p1-fix-time"
+events = "bug.closed"
+where = { severity = "P1" }
+good = "time_to_close <= 24h"
+target = 0.90
+window = "28d"
+```
+
+The error budget is the number of misses the target allows. With 40 P1 bugs and a 90% target, 4 may miss. After 3 misses, 25% of the budget remains. Bugs still open past the limit count as misses straight away.
+
+When a budget runs out, `ready` puts that mission’s bugs first and `status` says so. Blocking new feature work is an optional policy, off by default.
+
+### SLAs
+
+An SLA is a promise to someone else, with a deadline for each item.
+
+```toml
+[[sla]]
+id = "client-p1"
+customer = "Example client"
+where = { severity = "P1" }
+respond = "1h"
+resolve = "24h"
+calendar = "24x7"
+pause_in = ["waiting"]
+```
+
+The response clock stops at the first claim by a person or agent. The resolution clock stops at close, and restarts from its earlier value if the bug is reopened. Items at 75% of their time are marked at risk. Changing an SLA affects only new items.
+
+### Running services
+
+Phase 6 adds uptime, latency and error-rate SLOs for the software being delivered. `asd` will query Prometheus and store each evaluation as an event, using the same budget maths. It will not collect service telemetry itself.
+
+## Web interface
+
+The web view answers one question first: is delivery on target, and if not, where? It is read-only in phase 4.
+
+| Page | Shows |
+| --- | --- |
+| Overview | Campaigns with progress, budgets left, SLAs at risk |
+| Mission | Goals with check results, blockers, bugs, cost |
+| Item | Text, links, notes, evidence and full history |
+| Agents | Live claims, expired claims, items waiting for a person |
+| Quality | Bug rate, escapes, rework and lead time over time |
+
+The interface uses React and Mantine and is compiled into the asd-server binary, so there is nothing else to deploy. It reads a JSON API under `/api/v1` and receives updates over server-sent events.
+
+Phase 5 adds approve, accept and manual checks for signed-in people.
+
+## Security and failure handling
+
+The main threat is work data that makes an agent or `asd` run something harmful.
+
+### Security
+
+| Risk | Control |
+| --- | --- |
+| A synced check runs hostile code | Approval of each check’s hash, per machine |
+| Item text contains instructions for an agent | `prime` and MCP label stored text as data and show who wrote it |
+| An agent approves its own work | Person-only commands need a terminal prompt and are absent from MCP |
+| An agent weakens a check | Changed checks return the goal to draft |
+| Secrets end up in notes or knowledge | Pattern scan rejects the write and names the field |
+| Web view is exposed | Listens on 127.0.0.1 by default; any other address requires OIDC or tokens |
+| Tokens leak | Stored as hashes, scoped to read, agent or person |
+
+**Known limit:** an agent with full shell access runs as the same operating-system user. It could imitate a person locally or edit the database. The terminal prompt deters mistakes, not a determined agent. Strong separation needs phase 5, where people sign in and agents hold agent-only tokens.
+
+### Failures
+
+| Failure | Behaviour |
+| --- | --- |
+| Agent crashes | Claim expires and work returns to `ready` with its notes |
+| Command killed mid-write | The transaction rolls back |
+| Crash between the claim and the state change | An expired claim is recovered on the next `ready` |
+| Bundle locked or missing | Work closes, and the knowledge write stays queued |
+| Database busy | Waits up to 10 seconds, then exits with code 2 and a retry hint |
+| Newer database than binary | Refuses to open it and names the version needed |
+| Database damaged | `asd doctor` restores from the last good Dolt commit or export |
+
+## Testing
+
+Every store test runs against both builds, so the SQLite fallback stays usable.
+
+| Layer | What it proves |
+| --- | --- |
+| Core property tests | No sequence of commands reaches an invalid state or a dependency cycle |
+| Service-level tests | Budget and clock maths, using a fixed clock |
+| Store conformance | Both builds behave the same |
+| Concurrency | 16 processes, 5,000 claims, no duplicates; processes killed at random |
+| Sync | Two clones diverge and merge; no event is lost |
+| CLI snapshots | Output, exit codes and `asd schema` stay stable |
+| MCP contract | Tool schemas, safe retries, no person-only actions |
+| Pi integration | A scripted model run completes a goal after one failed check |
+| Knowledge | `akb validate` reports no errors after every scenario |
+| Security | Unapproved checks never run; planted instructions stay labelled as data |
+| Browser | Main pages load and update |
+| Beads | Import and export keep items, links and states |
+
+**Performance targets** for a project with 10,000 items: `ready`, `claim` and `close` each finish within 150 ms at the 95th percentile, and `prime` within 500 ms. Phase 1 measures them; they are not yet proven.
+
+## Packaging and release
+
+Homebrew and NuGet both install the same release binaries, using the pipeline design [akb already has](https://github.com/machineink/akb/blob/main/packaging/README.md).
+
+| Channel | Install command | Notes |
+| --- | --- | --- |
+| Homebrew | `brew install machineink/tap/asd` | Installs both binaries; formula added to the existing tap |
+| NuGet tool | `dotnet tool install -g MachineInk.Asd` | Installs the `asd` command; needs the .NET 10 SDK |
+| GitHub Releases | Download the archive, which holds both binaries | Includes checksums |
+| npm | `pi install npm:@machineink/asd-pi` | Pi extension only |
+
+### Targets
+
+| Target | NuGet runtime ID |
+| --- | --- |
+| `x86_64-unknown-linux-musl` | `linux-x64` |
+| `aarch64-unknown-linux-musl` | `linux-arm64` |
+| `x86_64-apple-darwin` | `osx-x64` |
+| `aarch64-apple-darwin` | `osx-arm64` |
+
+NuGet publishes one small pointer package and one package per runtime ID, so an install downloads only what it needs. As with akb, a second package, MachineInk.Asd.Native, carries both binaries for .NET applications that launch them. With no Windows package, installing there fails; the README will point to WSL.
+
+### Release steps
+
+1. A version tag starts the build on native runners for each target.
+2. Each archive is installed and runs a full claim, check and close on its own runner.
+3. The NuGet and Homebrew packages are installed from local files and tested.
+4. The release is published with checksums, a software bill of materials and build provenance.
+5. NuGet, npm and the tap are updated, each only if its secret is set.
+
+DoltLite’s C file must be compiled with CFLAGS set to -g0. This turns off default compiler warnings and cuts its build from over 5 minutes to about 45 seconds.
+
+## Delivery phases
+
+Each phase ends with something usable, and the next starts only when its exit test passes.
+
+| Phase | Delivers | Exit test |
+| --- | --- | --- |
+| 1. Core | Work model, store, CLI, checks, beads import | 16-process claim test passes on all four targets, including static Linux builds; performance measured |
+| 2. Agents | akb integration, stdio MCP, Pi extension | Pi finishes a real goal in this repository after a failed check, and the lesson appears in akb |
+| 3. Packages | Homebrew, NuGet, npm, release pipeline | Clean machines install from each channel and complete the example |
+| 4. Measurement | OTel, SLOs, SLAs, bug metrics, read-only web view | Metrics rebuilt from events match those exported |
+| 5. Teams | HTTP MCP, OIDC, web approvals, exclusive claims across machines | Two machines run one mission with no duplicate claims |
+| 6. Services | Prometheus-based SLOs for running software | A test outage uses the expected share of budget |
+
+`asd` tracks its own development from the end of phase 1.
+
+## Risks and open decisions
+
+| Risk | Response |
+| --- | --- |
+| DoltLite is beta | SQLite build kept passing; JSONL export for recovery |
+| DoltLite’s static Linux build is proven in C on arm64, but not yet through Cargo or on x64 | First job in phase 1; use glibc builds or SQLite if it fails |
+| akb is at 0.1.0 and may change | Pinned tag, with all use behind `asd-knowledge` |
+| Pi’s extension API changes | Thin extension, tested against a pinned and the latest version |
+| Agents write weak checks to pass them | A person approves checks; escape ratio shows where it happens |
+| Too much structure for small work | A mission can stand alone, and `plan apply` creates a tree in one step |
+
+### Decisions needed
+
+- [ ] **Name.** `asd` is taken on crates.io and npm, and is widely read as autism spectrum disorder. Decide before phase 3 publishes anything. Until then it is a working name.
+- [ ] **NuGet ID.** `MachineInk.Asd` is proposed. Its availability on nuget.org has not been checked.
+- [ ] **License.** Apache-2.0 is assumed, to match akb.
+- [ ] **Repository visibility.** Decide whether `machineink/asd` is public from the start.
+- [ ] **Approval load.** This spec has a person approve each mission and its checks. Decide whether trusted projects may skip that.
