@@ -1,0 +1,21 @@
+[package]
+name = "asd-knowledge"
+description = "What a project knows, for asd: recall, lessons and one graph with live work, on akb bundles."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+# akb is not on crates.io, so neither is this.
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+akb-ontology.workspace = true
+asd-core.workspace = true
+asd-store = { workspace = true, features = ["doltlite"] }

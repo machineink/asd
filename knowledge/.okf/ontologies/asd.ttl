@@ -20,7 +20,7 @@
     rdfs:label "asd ontology" ;
     dcterms:description "Classes and properties for asd (agentic software delivery): work items, lifecycle states, actions, checks, claims, actors, events, storage, components and the delivery plan of the asd project itself." ;
     dcterms:license <https://www.apache.org/licenses/LICENSE-2.0> ;
-    owl:versionInfo "0.1.0" .
+    owl:versionInfo "0.2.0" .
 
 # =========================================================================
 # 1. Work model
@@ -90,7 +90,7 @@ asd:ItemId a owl:Class ;
 
 asd:Plan a owl:Class ;
     rdfs:label "Plan file" ;
-    rdfs:comment "A TOML or JSON file of plan items applied with `asd plan apply`: every item is created, or none. Items reference each other by key or by existing ID." ;
+    rdfs:comment "A TOML or JSON file applied with `asd plan apply`. It has a plan name, and each item has a key, so applying it again updates the same items. Everything is saved, or nothing. It never removes items or checks." ;
     rdfs:subClassOf prov:Plan .
 
 # ---- Hierarchy and dependencies -------------------------------------------
@@ -208,12 +208,19 @@ asd:wait a owl:NamedIndividual , asd:Action ; rdfs:label "wait" ;
     asd:fromState asd:open , asd:in_progress ; asd:toState asd:waiting ;
     asd:appliesToKind asd:Task , asd:Bug , asd:Mission .
 asd:resume a owl:NamedIndividual , asd:Action ; rdfs:label "resume" ;
-    asd:fromState asd:waiting ; asd:toState asd:open .
-asd:close a owl:NamedIndividual , asd:Action ; rdfs:label "close" ; asd:toState asd:closed ;
+    asd:fromState asd:waiting ; asd:toState asd:open ;
+    asd:appliesToKind asd:Campaign , asd:Mission , asd:Goal , asd:Task , asd:Bug .
+asd:close a owl:NamedIndividual , asd:Action ; rdfs:label "close" ;
+    asd:fromState asd:open , asd:in_progress ; asd:toState asd:closed ;
+    asd:appliesToKind asd:Campaign , asd:Mission , asd:Goal , asd:Task , asd:Bug ;
     rdfs:comment "Tasks and bugs close from in_progress with the lease token; plan-level items close from open (goals by passing checks, missions and campaigns by a person's acceptance)." .
-asd:cancel a owl:NamedIndividual , asd:Action ; rdfs:label "cancel" ; asd:toState asd:cancelled ;
+asd:cancel a owl:NamedIndividual , asd:Action ; rdfs:label "cancel" ;
+    asd:fromState asd:draft , asd:open , asd:in_progress , asd:waiting ; asd:toState asd:cancelled ;
+    asd:appliesToKind asd:Campaign , asd:Mission , asd:Goal , asd:Task , asd:Bug ;
     rdfs:comment "From any state that is not done." .
-asd:reopen a owl:NamedIndividual , asd:Action ; rdfs:label "reopen" ; asd:fromState asd:closed , asd:cancelled ; asd:toState asd:open ;
+asd:reopen a owl:NamedIndividual , asd:Action ; rdfs:label "reopen" ;
+    asd:fromState asd:closed , asd:cancelled ; asd:toState asd:open ;
+    asd:appliesToKind asd:Campaign , asd:Mission , asd:Goal , asd:Task , asd:Bug ;
     rdfs:comment "Recorded, and counts as rework." .
 asd:redraft a owl:NamedIndividual , asd:Action ; rdfs:label "redraft" ;
     asd:fromState asd:open ; asd:toState asd:draft ; asd:appliesToKind asd:Goal ;
@@ -396,3 +403,18 @@ asd:Readiness a owl:Class ; rdfs:subClassOf asd:Term ; rdfs:label "Readiness" ;
     rdfs:comment "Whether a task or bug may be claimed now: open or in_progress, no live lease, no unfinished blocker, and every ancestor open and unblocked." .
 asd:Progress a owl:Class ; rdfs:subClassOf asd:Metric ; rdfs:label "Progress" ;
     rdfs:comment "Goals met divided by goals not cancelled." .
+
+# =========================================================================
+# 8. What work teaches (written by asd into an akb bundle)
+# =========================================================================
+
+asd:Lesson a owl:Class ; rdfs:label "Lesson" ; rdfs:subClassOf prov:Entity ;
+    rdfs:comment "Something learned while doing a work item, stated so that it can be checked. Kept in the akb bundle; its trust and review belong to akb." .
+asd:MissionSummary a owl:Class ; rdfs:label "Mission summary" ; rdfs:subClassOf prov:Entity ;
+    rdfs:comment "Written once when a person accepts a mission: intent, outcome, goals met and lessons." .
+asd:learnedFrom a owl:ObjectProperty ; rdfs:label "learned from" ;
+    rdfs:subPropertyOf prov:wasDerivedFrom ; rdfs:domain asd:Lesson ; rdfs:range asd:WorkItem .
+asd:summarises a owl:ObjectProperty ; rdfs:label "summarises" ;
+    rdfs:subPropertyOf prov:wasDerivedFrom ; rdfs:domain asd:MissionSummary ; rdfs:range asd:Mission .
+asd:lastRun a owl:ObjectProperty ; rdfs:label "last run" ; rdfs:domain asd:Check ; rdfs:range asd:CheckRun .
+asd:outcome a owl:ObjectProperty ; rdfs:label "outcome" ; rdfs:domain asd:CheckRun ; rdfs:range asd:Outcome .

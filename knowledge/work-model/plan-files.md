@@ -2,7 +2,7 @@
 type: Domain Concept
 id: plan-files
 title: Plan files
-description: A TOML or JSON file that `asd plan apply` turns into a whole tree of items, all or nothing.
+description: A TOML or JSON file that `asd plan apply` turns into a tree of items, all or nothing. Applying it again updates them.
 tags:
   - work-model
   - planning
@@ -12,9 +12,9 @@ generated:
 status: stable
 sources:
   - id: s1
-    resource: https://github.com/machineink/asd/blob/main/crates/store/src/tree.rs
+    resource: https://github.com/machineink/asd/blob/main/crates/ops/src/manifest.rs
   - id: s2
-    resource: https://github.com/machineink/asd/blob/main/bins/asd/src/plan.rs
+    resource: https://github.com/machineink/asd/blob/main/crates/store/src/manifest.rs
 links:
   - rel: references
     to: cmd-planning
@@ -26,37 +26,46 @@ x-okf-class: asd:Plan
 # Shape
 
 ```toml
-[[items]]
-key = "m"
-kind = "mission"
+asd = 1                      # format version
+plan = "password-reset"      # name of the plan; keep it when editing
+
+[[missions]]
+key = "reset"
 title = "Self-service password reset"
 
-[[items]]
-key = "g"
-kind = "goal"
-parent = "m"
+[[missions.goals]]
+key = "works"
 title = "Reset works end to end"
-checks = [{ argv = ["./test.sh"], expect = 0, timeout_s = 600 }]
+checks = ["cargo test -p auth reset", { ask = "Does the email read well?" }]
 
-[[items]]
-kind = "task"
-parent = "g"
+[[missions.goals.tasks]]
+key = "table"
 title = "Add the token table"
+
+[[missions.goals.tasks]]
+key = "email"
+title = "Send the email"
+blocked_by = ["table"]
 ```
 
-Item fields: `key`, `kind`, `parent`, `title`, `body`, `priority` (default 2), `severity`,
-`owner`, `blocked_by`, `caused_by`, `checks` (command `{argv, expect, timeout_s}` or
-`{manual = "question"}`). Unknown fields are refused.
+Items nest: campaigns hold missions, missions hold goals, goals hold tasks. A goal or task for work
+that already exists goes at the top of the file with `parent`. Fields: `key`, `title`, `body`,
+`priority` (default 2), `owner`, `blocked_by`, and `checks` on goals. A check is a command line,
+`{ run, expect, timeout, optional }` or `{ ask }`. Unknown fields are refused. `asd plan schema`
+prints the format as JSON Schema. [^s1]
 
 # Rules
 
-- `parent`, `blocked_by` and `caused_by` take a key from the same file or an existing ID; order does not matter.
-- Every item is created in one transaction, or none.
-- Plan-level items are created as drafts; a person then runs `asd approve` on the top item.
-- `-` reads JSON from stdin. [^s1][^s2]
+- The plan name and the keys identify items, so applying an edited file updates them. It never makes duplicates.
+- Everything is saved in one transaction, or nothing.
+- Items and checks missing from the file are kept and reported. Nothing is ever removed.
+- `blocked_by` takes a key from the same file or an existing ID.
+- Campaigns, missions and goals start as drafts. A person runs `asd approve` on the top one.
+- An agent cannot use a file to change an approved goal. Adding a check sends the goal back to draft.
+- JSON works too, and `-` reads stdin. [^s2]
 
-[^s1]: https://github.com/machineink/asd/blob/main/crates/store/src/tree.rs
-[^s2]: https://github.com/machineink/asd/blob/main/bins/asd/src/plan.rs
+[^s1]: https://github.com/machineink/asd/blob/main/crates/ops/src/manifest.rs
+[^s2]: https://github.com/machineink/asd/blob/main/crates/store/src/manifest.rs
 
 ## Related
 

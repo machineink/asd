@@ -4,8 +4,8 @@ ontologies:
     iri: "https://github.com/machineink/asd/ontology#"
     file: ".okf/ontologies/asd.ttl"
     title: asd ontology
-    version: "0.1.0"
-    imported_at: "2026-12-31T02:53:15Z"
+    version: "0.2.0"
+    imported_at: "2026-12-31T17:51:50Z"
   - prefix: prov
     iri: "http://www.w3.org/ns/prov#"
     file: ".okf/ontologies/prov.ttl"
@@ -29,6 +29,18 @@ ontologies:
     title: DCMI Metadata Terms - other
     version: "2020-01-20"
     imported_at: "2026-12-31T02:53:15Z"
+  - prefix: okf
+    iri: "https://w3id.org/okf/ns#"
+    file: ".okf/ontologies/okf.ttl"
+    title: Open Knowledge Format (OKF) frontmatter
+    version: "0.3"
+    imported_at: "2026-12-31T17:51:50Z"
+  - prefix: aixf
+    iri: "https://w3id.org/ai-xf/ns#"
+    file: ".okf/ontologies/aixf.ttl"
+    title: AI eXchange Format (AI-XF) frontmatter and manifests
+    version: "0.6.2"
+    imported_at: "2026-12-31T17:51:50Z"
 type_map:
   CLI Command: asd:CliCommand
   Check Kind: asd:Check
@@ -42,7 +54,9 @@ type_map:
   Interface: asd:Interface
   Invariant: asd:Invariant
   Known Limit: asd:SecurityControl
+  Lesson: asd:Lesson
   Metric: asd:Metric
+  Mission Summary: asd:MissionSummary
   Playbook: asd:Workflow
   Project File: asd:ProjectFile
   Reference: skos:ConceptScheme

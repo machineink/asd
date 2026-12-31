@@ -4,6 +4,7 @@ members = [
     "crates/core",
     "crates/store",
     "crates/check",
+    "crates/knowledge",
     "bins/asd",
 ]
 
@@ -23,10 +24,20 @@ asd-core = { path = "crates/core", version = "0.1.0" }
 asd-store = { path = "crates/store", version = "0.1.0", default-features = false }
 asd-check = { path = "crates/check", version = "0.1.0" }
 
+asd-knowledge = { path = "crates/knowledge", version = "0.1.0" }
+
+# akb. Only asd-knowledge may use these. Pinned to a commit because v0.1.0 has no write lock.
+akb-okf = { git = "https://github.com/machineink/akb", rev = "51c9ba448628f8342b241f3438e45f5ea934c0b8", features = ["fs"] }
+akb-aixf = { git = "https://github.com/machineink/akb", rev = "51c9ba448628f8342b241f3438e45f5ea934c0b8", features = ["fs"] }
+akb-memory = { git = "https://github.com/machineink/akb", rev = "51c9ba448628f8342b241f3438e45f5ea934c0b8" }
+akb-ontology = { git = "https://github.com/machineink/akb", rev = "51c9ba448628f8342b241f3438e45f5ea934c0b8" }
+akb-rdf = { git = "https://github.com/machineink/akb", rev = "51c9ba448628f8342b241f3438e45f5ea934c0b8", default-features = false, features = ["oxigraph"] }
+
 clap = { version = "4.6", features = ["derive", "env", "wrap_help"] }
 doltlite = "=0.51.21"
 expectrl = "0.7"
 getrandom = "0.3"
+oxrdf = "0.3"
 proptest = { version = "1", default-features = false, features = ["std"] }
 regex = "1"
 rusqlite = { version = "0.44", features = ["bundled"] }
