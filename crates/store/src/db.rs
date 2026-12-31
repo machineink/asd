@@ -165,6 +165,19 @@ mod engine {
     }
 }
 
+/// Refuse a healthy file that only the other engine can read. Otherwise it looks damaged.
+/// DoltLite reads SQLite's files, so only a SQLite build has this problem.
+pub fn check_engine(p: &Path) -> Result<(), StoreError> {
+    use std::io::Read;
+    let mut head = [0u8; 4];
+    let read = std::fs::File::open(p).and_then(|mut f| f.read_exact(&mut head));
+    if cfg!(feature = "sqlite") && read.is_ok() && &head == b"CTLD" {
+        let name = p.file_name().unwrap_or(p.as_os_str());
+        return Err(StoreError::OtherEngine(name.to_string_lossy().into()));
+    }
+    Ok(())
+}
+
 #[cfg(all(feature = "sqlite", not(feature = "doltlite")))]
 mod engine {
     use super::*;
@@ -177,6 +190,7 @@ mod engine {
     impl Db {
         /// Open or create a database file.
         pub fn open(p: &Path) -> Result<Db, StoreError> {
+            check_engine(p)?;
             let c = Connection::open(p).map_err(err)?;
             c.busy_timeout(std::time::Duration::from_millis(BUSY_MS.into()))
                 .map_err(err)?;

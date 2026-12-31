@@ -127,8 +127,14 @@ pub(crate) fn insert_check(
     }
     let text = serde_json::to_string(spec).map_err(|e| StoreError::Corrupt(e.to_string()))?;
     guard("check", &text, MAX_TEXT)?;
+    // Checks are listed and run by ID, so the ID starts with the check's place in the goal.
+    let place = defs(db, goal)?
+        .iter()
+        .filter_map(|d| u8::from_str_radix(d.id.get(2..4)?, 16).ok())
+        .max()
+        .map_or(0, |n| n.saturating_add(1));
     let def = CheckDef {
-        id: rand_id('k')?[..12].to_string(),
+        id: format!("k-{place:02x}{}", &rand_id('k')?[2..12]),
         goal: goal.into(),
         hash: spec.hash(),
         spec: spec.clone(),

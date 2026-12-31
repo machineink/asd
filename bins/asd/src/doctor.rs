@@ -131,6 +131,9 @@ pub fn doctor(start: &Path, fix: bool) -> CmdResult {
         Ok(_) => r.add("config", true, "", false),
         Err(e) => r.add("config", false, e.message, false),
     }
+    let other = ["work.db", "local.db"]
+        .iter()
+        .find_map(|f| asd_store::check_engine(&dir.join(f)).err());
     // Opening can migrate, so without --fix a damaged file is only looked at as a copy.
     let healthy = ["work.db", "local.db"]
         .map(|f| dir.join(f))
@@ -139,7 +142,9 @@ pub fn doctor(start: &Path, fix: bool) -> CmdResult {
             let optional = f.ends_with("local.db");
             (optional && !f.is_file()) || (f.is_file() && sound(f))
         });
-    let mut store = if healthy {
+    let mut store = if let Some(e) = other {
+        Err(e.into())
+    } else if healthy {
         open(&dir).map_err(Fail::from)
     } else {
         Err(Fail::rule("a database file is damaged or missing"))
@@ -148,13 +153,15 @@ pub fn doctor(start: &Path, fix: bool) -> CmdResult {
     if let (Err(e), true) = (&store, fix)
         && e.reason != "newerSchema"
         && e.reason != "busy"
+        // Not damage, and "repairing" it would lose claims, approvals and later work.
+        && e.reason != "otherEngine"
     {
         fixed = Some(repair(&dir)?);
         store = open(&dir).map_err(Fail::from);
     }
     match store {
         Err(e) => {
-            let hint = if fix {
+            let hint = if fix || e.reason == "otherEngine" {
                 ""
             } else {
                 "; asd doctor --fix can restore an export"

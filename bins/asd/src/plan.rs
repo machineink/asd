@@ -377,10 +377,18 @@ pub fn approve(p: &Project, id: &str) -> CmdResult {
     }
     let (mut hashes, mut drafts) = (vec![], 0);
     eprintln!("You are about to open this plan:\n");
-    for i in tree.iter().filter(|i| !i.state.is_done()) {
+    let mut depths: HashMap<&str, usize> = HashMap::new();
+    for i in &tree {
+        let above = i.parent.as_deref().and_then(|p| depths.get(p));
+        let depth = above.map_or(0, |d| d + 1);
+        depths.insert(&i.id, depth);
+        if i.state.is_done() {
+            continue;
+        }
+        let pad = "  ".repeat(depth + 1);
         drafts += usize::from(i.state == State::Draft);
         eprintln!(
-            "  {} [{}] {} {}",
+            "{pad}{} [{}] {} {}",
             i.id,
             i.state.as_str(),
             i.kind.as_str(),
@@ -392,7 +400,11 @@ pub fn approve(p: &Project, id: &str) -> CmdResult {
             } else {
                 "  <- not trusted on this machine yet"
             };
-            eprintln!("      runs {}{new}", line(&c.spec.describe()));
+            let verb = match c.spec {
+                CheckSpec::Command(_) => "runs ",
+                CheckSpec::Manual(_) => "",
+            };
+            eprintln!("{pad}    {verb}{}{new}", line(&c.spec.describe()));
             hashes.push(c.hash);
         }
     }

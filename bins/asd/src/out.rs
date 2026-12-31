@@ -94,6 +94,8 @@ impl From<StoreError> for Fail {
             StoreError::Sql(s) if s.contains("is locked") => Fail::new(exit::IO, "busy", m)
                 .hint("another process is writing; try the same command again"),
             StoreError::Sql(_) => Fail::new(exit::IO, "databaseError", m).hint("run asd doctor"),
+            StoreError::OtherEngine(_) => Fail::new(exit::IO, "otherEngine", m)
+                .hint("nothing is damaged; use the asd that made this project"),
             StoreError::NewerSchema { .. } => Fail::new(exit::IO, "newerSchema", m),
             StoreError::Corrupt(_) => {
                 Fail::new(exit::INTERNAL, "corruptData", m).hint("run asd doctor")
