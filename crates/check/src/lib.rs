@@ -141,6 +141,34 @@ pub enum CheckError {
     Start(String, std::io::Error),
 }
 
+/// Process group of the check running now, or 0.
+static RUNNING: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+extern "C" fn stop_check(signal: libc::c_int) {
+    let group = RUNNING.load(std::sync::atomic::Ordering::SeqCst);
+    // SAFETY: kill and _exit are async-signal-safe and take plain integers.
+    unsafe {
+        if group > 0 {
+            libc::kill(-group, libc::SIGKILL);
+        }
+        libc::_exit(128 + signal);
+    }
+}
+
+/// Make Ctrl-C, SIGTERM and SIGHUP also stop a running check. It has its own process group, so
+/// it would otherwise carry on alone. For programs that run one check at a time.
+pub fn stop_checks_on_signal() {
+    for s in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+        // SAFETY: the handler only uses async-signal-safe calls.
+        unsafe {
+            libc::signal(
+                s,
+                stop_check as extern "C" fn(libc::c_int) as libc::sighandler_t,
+            )
+        };
+    }
+}
+
 /// Run `spec` in `dir`. `approved` says whether this exact hash was approved here.
 pub fn run(
     spec: &CommandSpec,
@@ -164,10 +192,14 @@ pub fn run(
         .stdin(Stdio::null())
         .stdout(wr)
         .stderr(wr2)
-        .process_group(0);
+        .process_group(0)
+        // A check must not act as the agent that started it.
+        .env_remove("ASD_TOKEN")
+        .env_remove("ASD_ACTOR");
     let mut child = cmd
         .spawn()
         .map_err(|e| CheckError::Start(prog.clone(), e))?;
+    RUNNING.store(child.id() as i32, std::sync::atomic::Ordering::SeqCst);
     drop(cmd); // closes our copies of the pipe
     let shared = Arc::new(Mutex::new((Vec::new(), Sha256::new())));
     let sink = shared.clone();
@@ -200,6 +232,7 @@ pub fn run(
     unsafe {
         libc::kill(-(child.id() as i32), libc::SIGKILL);
     }
+    RUNNING.store(0, std::sync::atomic::Ordering::SeqCst);
     let _ = child.wait();
     let _ = reader.join();
     let (bytes, digest) = {

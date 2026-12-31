@@ -1,0 +1,136 @@
+//! Sync, conflicts, import and export.
+
+use crate::cli::ExportFormat;
+use crate::out::{CmdResult, Fail, emit, line, print};
+use crate::project::{Project, now};
+use asd_store::{Side, Store};
+use serde_json::json;
+use std::{
+    fs::File,
+    io::{BufReader, BufWriter, Write},
+    path::Path,
+};
+
+pub fn sync(p: Project, remote: Option<&str>) -> CmdResult {
+    let store = match remote {
+        Some(url) => {
+            // Joining may replace an empty database, so nothing else may hold it open.
+            drop(p.store);
+            Store::connect(&p.dir, url)?
+        }
+        None => p.store,
+    };
+    let r = store.sync(now(), &p.actor)?;
+    if let Err(e) = store.maintain(64 << 20) {
+        eprintln!("warning: housekeeping did not finish: {e}");
+    }
+    emit(&json!(r), || match (r.pulled, r.pushed) {
+        (false, false) => "Already up to date.".into(),
+        (a, b) => format!(
+            "Synced: {}",
+            [(a, "pulled"), (b, "pushed")]
+                .iter()
+                .filter(|x| x.0)
+                .map(|x| x.1)
+                .collect::<Vec<_>>()
+                .join(" and ")
+        ),
+    })
+}
+
+pub fn conflicts(p: &Project) -> CmdResult {
+    let c = p.store.conflicts()?;
+    emit(&json!({"conflicts": c}), || {
+        if c.is_empty() {
+            return "No conflicts with what was last fetched.".into();
+        }
+        let show = |v: &Option<String>| line(v.as_deref().unwrap_or("(none)"));
+        c.iter()
+            .map(|c| {
+                format!(
+                    "{} {}\n  ours:   {}\n  theirs: {}",
+                    c.id,
+                    c.field,
+                    show(&c.ours),
+                    show(&c.theirs)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    })
+}
+pub fn resolve(p: &Project, id: &str, ours: bool) -> CmdResult {
+    let side = if ours { Side::Ours } else { Side::Theirs };
+    p.store.resolve(id, side, &p.actor)?;
+    emit(&json!({"id": id, "keep": side}), || {
+        format!(
+            "Chosen. The next asd sync keeps {} version of {id}.",
+            if ours { "our" } else { "their" }
+        )
+    })
+}
+
+pub fn import_beads(p: &Project, file: &Path) -> CmdResult {
+    let r = if file == Path::new("-") {
+        p.store
+            .import_beads(std::io::stdin().lock(), now(), &p.actor)?
+    } else {
+        let f = File::open(file).map_err(|e| Fail::io(format!("{}: {e}", file.display())))?;
+        p.store.import_beads(BufReader::new(f), now(), &p.actor)?
+    };
+    p.tidy();
+    let skipped: Vec<_> = r
+        .skipped
+        .iter()
+        .map(|(at, why)| json!({"at": at, "why": why}))
+        .collect();
+    let v = json!({"created": r.created, "updated": r.updated, "unchanged": r.unchanged, "skipped": skipped});
+    emit(&v, || {
+        let mut o = format!(
+            "{} created, {} updated, {} unchanged",
+            r.created, r.updated, r.unchanged
+        );
+        for (at, why) in &r.skipped {
+            o += &format!("\n  left out {}: {}", line(at), line(why));
+        }
+        o + "\nImported missions are drafts. Add a check to each goal, then a person approves them."
+    })
+}
+
+pub fn export(p: &Project, format: ExportFormat, out: Option<&Path>) -> CmdResult {
+    let write = |w: &mut dyn Write| match format {
+        ExportFormat::Jsonl => p.store.export(w),
+        ExportFormat::Beads => p.store.export_beads(w),
+    };
+    let Some(path) = out else {
+        // Collected first, so a failure part way never looks like a complete export.
+        let mut buf = vec![];
+        write(&mut buf)?;
+        return print(&String::from_utf8_lossy(&buf));
+    };
+    let io = |e: std::io::Error| Fail::io(format!("{}: {e}", path.display()));
+    if let Some(d) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(d).map_err(io)?;
+    }
+    // Written beside the target and renamed, so an old export survives a failure.
+    let mut name = path.as_os_str().to_owned();
+    name.push(format!(".tmp{}", std::process::id()));
+    let tmp = std::path::PathBuf::from(name);
+    let r = (|| {
+        let mut w = BufWriter::new(File::create(&tmp).map_err(io)?);
+        let n = write(&mut w)?;
+        w.into_inner()
+            .map_err(|e| io(e.into_error()))?
+            .sync_all()
+            .map_err(io)?;
+        std::fs::rename(&tmp, path).map_err(io)?;
+        Ok::<_, Fail>(n)
+    })();
+    if r.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    let n = r?;
+    emit(&json!({"file": path, "records": n}), || {
+        format!("Wrote {n} records to {}", path.display())
+    })
+}

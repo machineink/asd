@@ -84,6 +84,15 @@ fn lock_file(db: &Path) -> Result<std::fs::File, StoreError> {
         .map_err(|e| StoreError::Sql(format!("lock file: {e}")))
 }
 
+/// Hold a database's write queue until the result is dropped. For tools that copy or replace
+/// the file itself.
+pub fn hold_writes(db: &Path) -> Result<std::fs::File, StoreError> {
+    let f = lock_file(db)?;
+    f.lock()
+        .map_err(|e| StoreError::Sql(format!("lock: {e}")))?;
+    Ok(f)
+}
+
 /// How long a command waits for another writer.
 const BUSY_MS: u32 = 10_000;
 

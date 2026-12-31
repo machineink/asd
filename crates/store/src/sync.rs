@@ -145,30 +145,34 @@ impl Store {
             };
         }
         if all(&s.work)?.is_empty() {
-            let tmp = dir.join("work.db.clone");
-            let _ = std::fs::remove_file(&tmp);
-            let cloned = {
-                let db = Db::open(&tmp)?;
-                db.query("SELECT dolt_clone(?)", &[url.into()]).map(drop)
-            };
-            let io = |e: std::io::Error| StoreError::Sql(format!("replacing work.db: {e}"));
-            match cloned {
+            // A folder of its own, because the engine makes lock files beside the database.
+            let tmp = dir.join(format!("clone{}", std::process::id()));
+            let io = |e: std::io::Error| StoreError::Sql(format!("cloning: {e}"));
+            std::fs::create_dir_all(&tmp).map_err(io)?;
+            let cloned = Db::open(&tmp.join("work.db"))
+                .and_then(|db| db.query("SELECT dolt_clone(?)", &[url.into()]))
+                .and_then(|_| {
+                    let db = Db::open(&tmp.join("work.db"))?;
+                    schema::check_known(&db)
+                });
+            let done = match cloned {
                 Ok(()) => {
                     drop(s);
-                    std::fs::rename(&tmp, dir.join("work.db")).map_err(io)?;
-                    let s = Store::open(dir)?;
-                    schema::check_known(&s.work)?;
-                    return Ok(s);
+                    std::fs::rename(tmp.join("work.db"), dir.join("work.db"))
+                        .map_err(io)
+                        .and_then(|()| Store::open(dir))
+                        .map(Some)
                 }
-                Err(e) => {
-                    let _ = std::fs::remove_file(&tmp);
-                    let _ = std::fs::remove_file(tmp.with_extension("lock"));
-                    if !has(&e, "failed to open remote") {
-                        return Err(e);
-                    }
-                }
+                // Nothing has been pushed there yet.
+                Err(e) if has(&e, "failed to open remote") => Ok(None),
+                Err(e) => Err(e),
+            };
+            let _ = std::fs::remove_dir_all(&tmp);
+            if let Some(s) = done? {
+                return Ok(s);
             }
         }
+        let s = Store::open(dir)?;
         s.work.exclusive(|| {
             s.work
                 .query(
@@ -195,20 +199,24 @@ impl Store {
         if self.remote()?.is_none() {
             return rule("no remote is set; run `asd sync --remote URL` once");
         }
-        let before = self.head()?;
         self.save_version("asd: sync")?;
         for _ in 0..5 {
-            let pulled_from = self.head()?;
-            match self
+            let mine = self.head()?;
+            let theirs = match self
                 .work
                 .query("SELECT dolt_fetch(?, 'main')", &[REMOTE.into()])
             {
-                Ok(_) => self.merge(now, actor, false)?,
+                Ok(_) => {
+                    let theirs = self.fetched()?;
+                    self.merge(now, actor, false)?;
+                    Some(theirs)
+                }
                 // Nothing has been pushed yet.
-                Err(e) if has(&e, "failed to open remote") => {}
+                Err(e) if has(&e, "failed to open remote") => None,
                 Err(e) => return Err(e),
-            }
-            let pulled = self.head()? != pulled_from;
+            };
+            let head = self.head()?;
+            let pulled = head != mine;
             match self
                 .work
                 .query("SELECT dolt_push(?, 'main')", &[REMOTE.into()])
@@ -216,7 +224,7 @@ impl Store {
                 Ok(_) => {
                     return Ok(SyncReport {
                         pulled,
-                        pushed: self.head()? != before,
+                        pushed: theirs.as_deref() != Some(&head),
                     });
                 }
                 // Someone pushed in between: go round again.
@@ -229,9 +237,14 @@ impl Store {
     fn head(&self) -> Result<String> {
         self.work.query("SELECT dolt_hashof('main')", &[])?[0][0].text()
     }
+    fn fetched(&self) -> Result<String> {
+        let branch = format!("{REMOTE}/main");
+        self.work.query("SELECT dolt_hashof(?)", &[branch.into()])?[0][0].text()
+    }
     /// Conflicts with what was last fetched. Changes nothing.
     pub fn conflicts(&self) -> Result<Vec<Conflict>> {
-        if self.remote()?.is_none() {
+        // Before the first sync there is nothing to compare with.
+        if self.remote()?.is_none() || self.fetched().is_err() {
             return Ok(vec![]);
         }
         match self.merge(0, "", true) {
@@ -296,7 +309,7 @@ impl Store {
             // The engine merges only on top of a saved version.
             db.commit_version("asd: sync")?;
             let hash = |sql: &str, a: &[Val]| db.query(sql, a)?[0][0].text();
-            let theirs = hash("SELECT dolt_hashof(?)", &[format!("{REMOTE}/main").into()])?;
+            let theirs = self.fetched()?;
             let ours = self.head()?;
             let base = match hash(
                 "SELECT dolt_merge_base(?, ?)",

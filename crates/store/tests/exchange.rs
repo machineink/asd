@@ -127,6 +127,10 @@ fn beads_export_keeps_the_structure() {
     );
     let r = rows(&out);
     let second = r.iter().find(|r| r["id"] == "demo-1.2").unwrap();
+    assert_eq!(
+        second["issue_type"], "feature",
+        "the original type survives"
+    );
     let deps: Vec<_> = second["dependencies"]
         .as_array()
         .unwrap()

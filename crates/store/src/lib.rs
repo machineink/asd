@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 pub use checks::{CheckDef, CheckState, RunRecord, Tree};
 pub use claims::Claim;
-pub use db::{Db, Val};
+pub use db::{Db, Val, hold_writes};
 pub use exchange::ImportReport;
 pub use sync::{Conflict, Side, SyncReport};
 pub use tree::{Plan, PlanItem};

@@ -1,0 +1,459 @@
+//! Command-line definition.
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
+
+/// asd: plan, claim, verify and close work, for coding agents and the people they work with.
+///
+/// Output is JSON unless stdout is a terminal. Errors are JSON envelopes
+/// {"error": {kind, code, reason, message, hint?}} with stable exit codes.
+#[derive(Debug, Parser)]
+#[command(
+    name = "asd",
+    version,
+    disable_version_flag = true,
+    propagate_version = true,
+    arg_required_else_help = false
+)]
+pub struct Cli {
+    /// Who is acting: agent:NAME, process:NAME, or human:NAME at a terminal. Give each parallel
+    /// agent its own name.
+    #[arg(long, global = true, env = "ASD_ACTOR", value_name = "ACTOR")]
+    pub actor: Option<String>,
+    /// Print JSON even in a terminal.
+    #[arg(long, global = true, conflicts_with = "text")]
+    pub json: bool,
+    /// Print text even when piped.
+    #[arg(long, global = true)]
+    pub text: bool,
+    /// Command.
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+/// Fields shared by every `new` command.
+#[derive(Debug, Args)]
+pub struct NewArgs {
+    /// Title.
+    pub title: String,
+    /// Parent ID.
+    #[arg(long, value_name = "ID")]
+    pub parent: Option<String>,
+    /// Markdown body: intent, deliverable, outcome or definition of done.
+    #[arg(long, default_value = "")]
+    pub body: String,
+    /// 0 (critical) to 4 (backlog).
+    #[arg(long, default_value_t = 2)]
+    pub priority: i64,
+    /// Owner.
+    #[arg(long)]
+    pub owner: Option<String>,
+    /// This waits for another item (repeatable).
+    #[arg(long, value_name = "ID")]
+    pub blocked_by: Vec<String>,
+}
+
+/// `new` for campaigns, missions and tasks.
+#[derive(Debug, Subcommand)]
+pub enum Make {
+    /// Create one.
+    New(NewArgs),
+}
+/// `new` for goals.
+#[derive(Debug, Subcommand)]
+pub enum MakeGoal {
+    /// Create one.
+    New {
+        #[command(flatten)]
+        new: NewArgs,
+        /// Command that must succeed, such as "cargo test" (repeatable). Never run by a shell.
+        #[arg(long, value_name = "COMMAND")]
+        check: Vec<String>,
+        /// Question a person must answer (repeatable).
+        #[arg(long, value_name = "QUESTION")]
+        manual_check: Vec<String>,
+    },
+}
+/// `new` for bugs.
+#[derive(Debug, Subcommand)]
+pub enum MakeBug {
+    /// Report one.
+    New {
+        #[command(flatten)]
+        new: NewArgs,
+        /// P0 (critical) to P4.
+        #[arg(long)]
+        severity: String,
+        /// The task or bug that caused it.
+        #[arg(long, value_name = "ID")]
+        caused_by: Option<String>,
+    },
+}
+
+/// Plan files.
+#[derive(Debug, Subcommand)]
+pub enum PlanCmd {
+    /// Create every item in a TOML or JSON file, or none of them.
+    Apply {
+        /// The file, or - for JSON on stdin.
+        file: PathBuf,
+    },
+}
+/// Dependencies.
+#[derive(Debug, Subcommand)]
+pub enum DepCmd {
+    /// Make one item wait for another.
+    Add {
+        /// The item that must finish first.
+        blocker: String,
+        /// The item that waits.
+        #[arg(long, value_name = "ID")]
+        blocks: String,
+    },
+}
+/// Checks.
+#[derive(Debug, Subcommand)]
+pub enum CheckCmd {
+    /// Add a check. An approved goal needs approval again.
+    Add {
+        /// Goal.
+        goal: String,
+        /// Command that must succeed. Never run by a shell.
+        #[arg(
+            long,
+            value_name = "COMMAND",
+            required_unless_present = "manual",
+            conflicts_with = "manual"
+        )]
+        command: Option<String>,
+        /// Question a person must answer.
+        #[arg(long, value_name = "QUESTION")]
+        manual: Option<String>,
+        /// Exit code that counts as a pass.
+        #[arg(long, default_value_t = 0)]
+        expect: i32,
+        /// Time limit.
+        #[arg(long, default_value = "10m")]
+        timeout: String,
+        /// Report it, but do not require it.
+        #[arg(long)]
+        optional: bool,
+    },
+    /// Run a goal's checks in this worktree and record the results.
+    Run {
+        /// Goal.
+        goal: String,
+        /// Run only this check (repeatable).
+        #[arg(long, value_name = "CHECK")]
+        only: Vec<String>,
+    },
+    /// Answer a manual check. Person only.
+    Pass {
+        /// Goal.
+        goal: String,
+        /// Check.
+        check: String,
+    },
+    /// Show a goal's checks and what their results mean now.
+    List {
+        /// Goal.
+        goal: String,
+    },
+}
+/// Conflicts.
+#[derive(Debug, Subcommand)]
+pub enum ConflictCmd {
+    /// List the conflicts with what was last fetched.
+    List,
+    /// Choose a side. The next sync applies it.
+    Resolve {
+        /// Item, or row key.
+        id: String,
+        /// Keep this clone's version.
+        #[arg(long, required_unless_present = "theirs", conflicts_with = "theirs")]
+        ours: bool,
+        /// Keep the remote's version.
+        #[arg(long)]
+        theirs: bool,
+    },
+}
+/// Imports.
+#[derive(Debug, Subcommand)]
+pub enum ImportCmd {
+    /// Import beads JSONL, from `bd export`. Importing again updates.
+    Beads {
+        /// The file, or - for stdin.
+        file: PathBuf,
+    },
+}
+/// Export format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ExportFormat {
+    /// Every record. `asd doctor --fix` can restore it.
+    Jsonl,
+    /// Issues for `bd import`.
+    Beads,
+}
+/// Kind filter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum KindArg {
+    Campaign,
+    Mission,
+    Goal,
+    Task,
+    Bug,
+}
+/// State filter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "snake_case")]
+pub enum StateArg {
+    Draft,
+    Open,
+    InProgress,
+    Waiting,
+    Closed,
+    Cancelled,
+}
+
+/// Commands.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Print the version and storage engine.
+    Version,
+    /// Describe every command, flag and exit code as JSON.
+    Schema {
+        /// One command, such as "check run".
+        command: Option<String>,
+    },
+    /// Create a project in this repository.
+    Init {
+        /// Join or start sharing with this remote (file:// or https://).
+        #[arg(long, value_name = "URL")]
+        remote: Option<String>,
+    },
+    /// Why: an intent and an end state.
+    #[command(subcommand)]
+    Campaign(Make),
+    /// What: a deliverable.
+    #[command(subcommand)]
+    Mission(Make),
+    /// What must be true, proved by checks.
+    #[command(subcommand)]
+    Goal(MakeGoal),
+    /// What an agent does next.
+    #[command(subcommand)]
+    Task(Make),
+    /// What is broken.
+    #[command(subcommand)]
+    Bug(MakeBug),
+    /// Create many items at once.
+    #[command(subcommand)]
+    Plan(PlanCmd),
+    /// Dependencies between items.
+    #[command(subcommand)]
+    Dep(DepCmd),
+    /// Change an item's fields.
+    Edit {
+        /// Item.
+        id: String,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        body: Option<String>,
+        /// 0 (critical) to 4 (backlog).
+        #[arg(long)]
+        priority: Option<i64>,
+        /// P0 to P4.
+        #[arg(long)]
+        severity: Option<String>,
+        #[arg(long)]
+        owner: Option<String>,
+    },
+    /// Open a drafted plan and trust its checks on this machine. Person only.
+    Approve {
+        /// Campaign, mission or goal. Everything drafted below it opens too.
+        id: String,
+    },
+    /// Accept a finished mission or campaign. Person only.
+    Accept {
+        /// Mission or campaign.
+        id: String,
+    },
+    /// Show one item with its checks, links and history.
+    Show {
+        /// Item.
+        id: String,
+    },
+    /// List items.
+    List {
+        /// Only this kind.
+        #[arg(long)]
+        kind: Option<KindArg>,
+        /// Only this state.
+        #[arg(long)]
+        state: Option<StateArg>,
+        /// Only this item and what is below it.
+        #[arg(long, value_name = "ID")]
+        under: Option<String>,
+    },
+    /// Show progress, live claims and what needs a person.
+    Status {
+        /// Only this item and what is below it.
+        id: Option<String>,
+    },
+    /// Print what an agent needs to know: rules, current work, checks and notes.
+    Prime {
+        /// Goal to describe. Default: the goal of this actor's claim.
+        #[arg(long, value_name = "ID")]
+        goal: Option<String>,
+        /// Rough limit in tokens (4 bytes each).
+        #[arg(long, default_value_t = 2000)]
+        budget: usize,
+    },
+    /// List work that can be claimed, best first.
+    Ready {
+        /// At most this many.
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
+    /// Claim an item, or the best ready one.
+    Claim {
+        /// Task or bug.
+        id: Option<String>,
+        /// How long the claim lasts, such as 15m.
+        #[arg(long)]
+        ttl: Option<String>,
+    },
+    /// Extend a claim.
+    Renew {
+        /// Item.
+        id: String,
+        #[arg(long)]
+        ttl: Option<String>,
+        #[command(flatten)]
+        token: Token,
+    },
+    /// Give up a claim.
+    Release {
+        /// Item.
+        id: String,
+        #[command(flatten)]
+        token: Token,
+        /// Take it from whoever holds it. Person only.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Add a progress note.
+    Note {
+        /// Item.
+        id: String,
+        /// The note, or - for stdin.
+        note: String,
+    },
+    /// Pause an item that needs something from outside.
+    Wait {
+        /// Task, bug or mission.
+        id: String,
+        /// What it is waiting for.
+        #[arg(long)]
+        reason: String,
+        #[command(flatten)]
+        token: Token,
+    },
+    /// Continue a paused item.
+    Resume {
+        /// Item.
+        id: String,
+    },
+    /// Drop an item.
+    Cancel {
+        /// Item.
+        id: String,
+        /// Why.
+        #[arg(long)]
+        reason: String,
+        #[command(flatten)]
+        token: Token,
+    },
+    /// Open a finished item again.
+    Reopen {
+        /// Item.
+        id: String,
+        /// Why.
+        #[arg(long)]
+        reason: String,
+    },
+    /// Close a claimed task or bug, or a goal whose checks passed on this commit.
+    Close {
+        /// Task, bug or goal.
+        id: String,
+        /// What was done and how it was verified. Required for bugs.
+        #[arg(long)]
+        evidence: Option<String>,
+        #[command(flatten)]
+        token: Token,
+    },
+    /// Goal checks.
+    #[command(subcommand)]
+    Check(CheckCmd),
+    /// Fetch, merge and push shared work.
+    Sync {
+        /// Set the remote first (file:// or https://).
+        #[arg(long, value_name = "URL")]
+        remote: Option<String>,
+    },
+    /// Changes that need a decision before syncing.
+    #[command(subcommand)]
+    Conflict(ConflictCmd),
+    /// Bring work in.
+    #[command(subcommand)]
+    Import(ImportCmd),
+    /// Write work out as JSONL.
+    Export {
+        #[arg(long, value_enum, default_value = "jsonl")]
+        format: ExportFormat,
+        /// File to write. Default: stdout.
+        #[arg(long, value_name = "FILE")]
+        out: Option<PathBuf>,
+    },
+    /// Find problems, and repair them with --fix.
+    Doctor {
+        /// Repair what can be repaired. Damaged files are kept beside the new ones.
+        #[arg(long)]
+        fix: bool,
+    },
+}
+
+/// A claim's token.
+#[derive(Debug, Args)]
+pub struct Token {
+    /// Token from `asd claim`. Default: this actor's live claim.
+    #[arg(
+        long = "token",
+        env = "ASD_TOKEN",
+        value_name = "TOKEN",
+        hide_env_values = true
+    )]
+    pub value: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_definition_is_consistent() {
+        use clap::CommandFactory;
+        let c = super::Cli::command();
+        c.clone().debug_assert();
+        // An argument that shares a global's name makes clap panic when it is used.
+        fn walk(c: &clap::Command, globals: &[String]) {
+            for s in c.get_subcommands() {
+                for a in s.get_arguments() {
+                    let id = a.get_id().to_string();
+                    assert!(!globals.contains(&id), "{} {id}", s.get_name());
+                }
+                walk(s, globals);
+            }
+        }
+        walk(&c, &["actor", "json", "text"].map(String::from));
+    }
+}

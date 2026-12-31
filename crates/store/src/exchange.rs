@@ -506,6 +506,17 @@ impl Store {
                 .is_some_and(|k| k == LOOSE || k.ends_with(GOAL_KEY))
         };
         let name = |id: &str| keys.get(id).cloned().unwrap_or_else(|| id.to_string());
+        // Beads has more types than asd, so each issue keeps the one it came with.
+        let mut types: HashMap<String, String> = HashMap::new();
+        for r in self.work.query(
+            "SELECT item_id, data FROM event WHERE type = 'imported' ORDER BY at",
+            &[],
+        )? {
+            let v: Value = serde_json::from_str(&r[1].text()?).unwrap_or_default();
+            if let Some(t) = v["type"].as_str().filter(|t| !t.is_empty()) {
+                types.insert(r[0].text()?, t.into());
+            }
+        }
         let by: HashMap<&str, &Item> = items.iter().map(|i| (i.id.as_str(), i)).collect();
         let links = self.links()?;
         let mut n = 0;
@@ -535,6 +546,7 @@ impl Store {
                 Kind::Bug => ("bug", None),
                 Kind::Task => ("task", None),
             };
+            let kind = types.get(&i.id).map_or(kind, String::as_str);
             let status = match i.state {
                 State::Draft | State::Open => "open",
                 State::InProgress => "in_progress",

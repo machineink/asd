@@ -1,0 +1,57 @@
+name: targets
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+          - { target: x86_64-apple-darwin, os: macos-15-intel }
+          - { target: aarch64-apple-darwin, os: macos-26 }
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: musl C toolchain and zlib (DoltLite is C and links zlib)
+        if: contains(matrix.target, 'linux-musl')
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q musl-tools
+          scripts/musl-zlib.sh "$RUNNER_TEMP/musl"
+          t=${TARGET//-/_}
+          {
+            echo "CC_$t=musl-gcc"
+            echo "CFLAGS_$t=-g0 -I$RUNNER_TEMP/musl/include"
+            echo "RUSTFLAGS=-L native=$RUNNER_TEMP/musl/lib"
+          } >> "$GITHUB_ENV"
+      - run: cargo build --release --locked --target "$TARGET" -p asd
+      - name: The Linux binary is statically linked
+        if: contains(matrix.target, 'linux-musl')
+        run: |
+          f=target/$TARGET/release/asd
+          file "$f"
+          file "$f" | grep -Eq 'statically linked|static-pie linked'
+      - name: Smoke test
+        run: ASD=target/$TARGET/release/asd scripts/smoke-test.sh
+      - name: Agents, approval and claims against the release binary
+        run: cargo test --release --locked --target "$TARGET" -p asd -p asd-store

@@ -1,0 +1,284 @@
+//! Reading: show, list, status, ready.
+
+use crate::out::{CmdResult, clean, emit, line};
+use crate::project::{Project, now};
+use asd_core::{
+    graph,
+    model::{Item, Kind},
+    state::State,
+    time,
+};
+use asd_store::{CheckDef, CheckState, Claim, Event};
+use serde_json::{Value, json};
+use std::collections::HashSet;
+
+/// An item with readable times.
+pub fn item_json(i: &Item) -> Value {
+    let mut v = json!(i);
+    for k in ["created_at", "updated_at", "closed_at"] {
+        if let Some(t) = v[k].as_i64() {
+            v[k] = json!(time::format(t));
+        }
+    }
+    v
+}
+/// A claim. The token is shown only to whoever just took it.
+pub fn claim_json(c: &Claim, with_token: bool) -> Value {
+    let mut v = json!({"item": c.item, "actor": c.actor, "expires_at": time::format(c.expires_at)});
+    if with_token {
+        v["token"] = json!(c.token);
+    }
+    v
+}
+pub fn check_json(c: &CheckDef, s: CheckState, approved: bool) -> Value {
+    json!({"id": c.id, "kind": c.spec.kind(), "spec": c.spec, "required": c.required, "state": s, "approved_here": approved})
+}
+fn event_json(e: &Event) -> Value {
+    json!({"at": time::format(e.at), "actor": e.actor, "type": e.kind, "data": e.data})
+}
+fn row(i: &Item) -> String {
+    format!(
+        "{}  P{}  {:<11}  {:<8}  {}",
+        i.id,
+        i.priority,
+        i.state.as_str(),
+        i.kind.as_str(),
+        line(&i.title)
+    )
+}
+fn rows<'a>(v: impl IntoIterator<Item = &'a Item>, none: &str) -> String {
+    let r: Vec<String> = v.into_iter().map(row).collect();
+    if r.is_empty() {
+        none.into()
+    } else {
+        r.join("\n")
+    }
+}
+
+pub fn show(p: &Project, id: &str) -> CmdResult {
+    let i = p.store.item(id)?;
+    let t = now();
+    let mut v = item_json(&i);
+    let (mut blocked_by, mut blocks, mut links) = (vec![], vec![], vec![]);
+    for (from, to, kind) in p.store.links()? {
+        match kind.as_str() {
+            "blocks" if to == i.id => blocked_by.push(from),
+            "blocks" if from == i.id => blocks.push(to),
+            k if k != "blocks" && (from == i.id || to == i.id) => {
+                links.push(json!({"from": from, "to": to, "type": kind}));
+            }
+            _ => {}
+        }
+    }
+    let kids: Vec<Item> = p
+        .store
+        .items()?
+        .into_iter()
+        .filter(|k| k.parent.as_deref() == Some(id))
+        .collect();
+    let mut checks = vec![];
+    if i.kind == Kind::Goal {
+        for (c, s) in p.store.goal_status(id, &p.tree())? {
+            checks.push(check_json(&c, s, p.store.is_approved(&c.hash)?));
+        }
+    }
+    let claim = p.store.lease(id, t)?;
+    let history = p.store.history(id, 20)?;
+    v["blocked_by"] = json!(blocked_by);
+    v["blocks"] = json!(blocks);
+    v["links"] = json!(links);
+    v["children"] = json!(kids.iter().map(item_json).collect::<Vec<_>>());
+    if i.kind == Kind::Goal {
+        v["checks"] = json!(checks);
+    }
+    v["claim"] = claim.as_ref().map_or(Value::Null, |c| claim_json(c, false));
+    v["history"] = json!(history.iter().map(event_json).collect::<Vec<_>>());
+    emit(&v, || {
+        let mut o = format!("{}\n", row(&i));
+        for (h, l) in [("Blocked by", &blocked_by), ("Blocks", &blocks)] {
+            if !l.is_empty() {
+                o += &format!("{h}: {}\n", l.join(", "));
+            }
+        }
+        if let Some(c) = &claim {
+            o += &format!(
+                "Claimed by {} until {}\n",
+                line(&c.actor),
+                time::format(c.expires_at)
+            );
+        }
+        if !i.body.is_empty() {
+            o += &format!("\n{}\n", clean(&i.body));
+        }
+        for c in &checks {
+            o += &format!(
+                "\nCheck {} [{}] {}",
+                c["id"].as_str().unwrap_or_default(),
+                c["state"].as_str().unwrap_or_default(),
+                line(&c["spec"].to_string())
+            );
+        }
+        if !kids.is_empty() {
+            o += &format!("\n{}\n", rows(&kids, ""));
+        }
+        o += "\nHistory\n";
+        for e in &history {
+            let note = e.data["text"].as_str().map(|t| format!(": {}", line(t)));
+            o += &format!(
+                "  {} {} {}{}\n",
+                time::format(e.at),
+                line(&e.actor),
+                e.kind,
+                note.unwrap_or_default()
+            );
+        }
+        o
+    })
+}
+
+pub fn list(
+    p: &Project,
+    kind: Option<Kind>,
+    state: Option<State>,
+    under: Option<&str>,
+) -> CmdResult {
+    let mut items = match under {
+        Some(id) => p.store.subtree(id)?,
+        None => {
+            let mut v = p.store.items()?;
+            v.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+            v
+        }
+    };
+    items.retain(|i| kind.is_none_or(|k| k == i.kind) && state.is_none_or(|s| s == i.state));
+    let v = json!({"items": items.iter().map(item_json).collect::<Vec<_>>()});
+    emit(&v, || rows(&items, "Nothing matches."))
+}
+
+pub fn ready(p: &Project, limit: usize) -> CmdResult {
+    let all = p.store.ready(now())?;
+    let shown = &all[..all.len().min(limit)];
+    let v = json!({"items": shown.iter().map(item_json).collect::<Vec<_>>(), "total": all.len()});
+    emit(&v, || rows(shown, "Nothing is ready. See asd status."))
+}
+
+pub fn status(p: &Project, id: Option<&str>) -> CmdResult {
+    let t = now();
+    let items = match id {
+        Some(id) => p.store.subtree(id)?,
+        None => p.store.items()?,
+    };
+    let within: HashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
+    let count = |s: State| {
+        items
+            .iter()
+            .filter(|i| i.kind.claimable() && i.state == s)
+            .count()
+    };
+    let mut plans = vec![];
+    let mut needs = vec![];
+    for m in items
+        .iter()
+        .filter(|i| matches!(i.kind, Kind::Campaign | Kind::Mission))
+    {
+        let below = p.store.subtree(&m.id)?;
+        let g = graph::progress(&below);
+        let bugs = below
+            .iter()
+            .filter(|i| i.kind == Kind::Bug && !i.state.is_done())
+            .count();
+        plans.push(json!({"id": m.id, "kind": m.kind, "title": m.title, "state": m.state, "goals_met": g.met, "goals": g.total, "open_bugs": bugs}));
+        if m.kind == Kind::Mission && m.state == State::Open && g.total > 0 && g.met == g.total {
+            needs.push(json!({"id": m.id, "need": "accept", "title": m.title}));
+        }
+    }
+    let by = |id: &str| items.iter().find(|i| i.id == id);
+    for i in &items {
+        // A draft under a draft is approved with its parent.
+        let parent = i.parent.as_deref().and_then(by).map(|p| p.state);
+        if i.state == State::Draft && parent != Some(State::Draft) {
+            needs.push(json!({"id": i.id, "need": "approve", "title": i.title}));
+        }
+        if i.state == State::Waiting {
+            let why = p
+                .store
+                .history(&i.id, 50)?
+                .iter()
+                .find(|e| e.kind == "wait")
+                .map(|e| match &e.data["data"] {
+                    d if d["input"].is_object() => d["input"]["reason"].clone(),
+                    d => d["reason"].clone(),
+                });
+            needs.push(json!({"id": i.id, "need": "unblock", "title": i.title, "reason": why}));
+        }
+    }
+    let ready = p
+        .store
+        .ready(t)?
+        .iter()
+        .filter(|i| within.contains(i.id.as_str()))
+        .count();
+    let claims: Vec<Claim> = p
+        .store
+        .leases(t)?
+        .into_iter()
+        .filter(|c| within.contains(c.item.as_str()))
+        .collect();
+    let elsewhere: Vec<String> = p
+        .store
+        .claimed_elsewhere()?
+        .into_iter()
+        .filter(|i| within.contains(i.id.as_str()))
+        .map(|i| i.id)
+        .collect();
+    let v = json!({
+        "items": items.len(),
+        "ready": ready,
+        "work": {"open": count(State::Open), "in_progress": count(State::InProgress), "waiting": count(State::Waiting), "closed": count(State::Closed), "cancelled": count(State::Cancelled)},
+        "plans": plans,
+        "needs_person": needs,
+        "claims": claims.iter().map(|c| claim_json(c, false)).collect::<Vec<_>>(),
+        "claimed_elsewhere": elsewhere,
+    });
+    emit(&v, || {
+        let s = |v: &Value, k: &str| line(v[k].as_str().unwrap_or_default());
+        let mut o = format!(
+            "{ready} ready, {} in progress, {} waiting, {} closed\n",
+            count(State::InProgress),
+            count(State::Waiting),
+            count(State::Closed)
+        );
+        for p in &plans {
+            o += &format!(
+                "\n{} [{}] {}: {}/{} goals met, {} open bug(s)",
+                s(p, "id"),
+                s(p, "state"),
+                s(p, "title"),
+                p["goals_met"],
+                p["goals"],
+                p["open_bugs"]
+            );
+        }
+        if !needs.is_empty() {
+            o += "\n\nNeeds a person";
+        }
+        for n in &needs {
+            o += &format!("\n  {} {} {}", s(n, "need"), s(n, "id"), s(n, "title"));
+            if n["reason"].is_string() {
+                o += &format!(": {}", s(n, "reason"));
+            }
+        }
+        for c in &claims {
+            o += &format!(
+                "\n\n{} is held by {} until {}",
+                c.item,
+                line(&c.actor),
+                time::format(c.expires_at)
+            );
+        }
+        if !elsewhere.is_empty() {
+            o += &format!("\n\nClaimed on another machine: {}", elsewhere.join(", "));
+        }
+        o
+    })
+}
