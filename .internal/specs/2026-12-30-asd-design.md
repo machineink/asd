@@ -215,9 +215,9 @@ Commands are short, never prompt an agent, and never open an editor.
 | --- | --- |
 | `asd init` | Creates `.asd/`, links or creates an akb bundle |
 | `asd campaign`, `mission`, `goal`, `task`, `bug` + `new` | Creates an item; `--parent`, `--blocks`, `--json-in` |
-| `asd plan apply <file>` | Creates a whole tree from one TOML or JSON file, all or nothing |
+| `asd plan new, diff, apply, export, schema` | Starts, previews, applies, writes out and describes plan files |
 | `asd approve <id>` | Opens a draft and every draft under it, and approves their checks; person only |
-| `asd prime [--goal ID]` | Prints the context an agent needs, within a token budget |
+| `asd prime [--goal ID] [--mode plan]` | Prints the context an agent needs to build, or to plan, within a token budget |
 | `asd ready` | Lists claimable work in priority order |
 | `asd claim [ID]` | Claims an item, or the best ready one |
 | `asd renew`, `asd release` | Extends or gives up a claim |
@@ -237,6 +237,18 @@ Commands are short, never prompt an agent, and never open an editor.
 | `asd schema` | Describes every command as JSON |
 
 Smaller commands complete the set: `asd edit`, `list`, `dep add`, `resume`, `cancel`, `reopen`, and `check add`, `list` and `pass`. `check pass` is person only. Agents cannot edit, cancel or reopen an approved campaign, mission or goal.
+
+### Plan files
+
+A plan file holds a whole plan in TOML or JSON: campaigns, missions, goals with checks, and tasks, nested as they belong. It has a plan name, and each item has a key.
+
+- **Applying again updates.** The name and keys identify items, so an edited file changes them and never creates duplicates. Everything is saved, or nothing.
+- **Nothing is removed.** Items and checks missing from the file are reported and kept, so an agent cannot lower the bar for a goal by leaving out a check.
+- **Approval still applies.** New missions and goals are drafts. An agent cannot change an approved goal with a file, and adding a check sends the goal back to a person.
+- **A preview saves nothing.** `asd plan diff` shows every change and every command a person would be asked to trust.
+- **Clones agree.** Keys sync, so every clone updates the same items. If two clones apply the same new file before syncing, sync reports a conflict.
+
+`asd prime --mode plan` starts an agent in planning mode. It explains how to plan, shows the format and lists what is already planned. The agent shows the preview to a person, applies the file, and asks them to approve it.
 
 ### Example
 
@@ -587,7 +599,7 @@ Each phase ends with something usable, and the next starts only when its exit te
 ### Decisions needed
 
 - [ ] **Name.** `asd` is taken on crates.io and npm, and is widely read as autism spectrum disorder. Decide before phase 3 publishes anything. Until then it is a working name.
-- [ ] **NuGet ID.** `MachineInk.Asd` is proposed. Its availability on nuget.org has not been checked.
+- [ ] **NuGet ID.** `MachineInk.Asd` is proposed. Whether it is free on nuget.org is not confirmed. Check before the first release tag.
 - [ ] **License.** Apache-2.0 is assumed, to match akb.
 - [ ] **Repository visibility.** Decide whether `machineink/asd` is public from the start.
 - [ ] **Approval load.** This spec has a person approve each mission and its checks. Decide whether trusted projects may skip that.
