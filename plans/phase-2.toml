@@ -95,7 +95,8 @@ checks = [
   { run = "cargo test -p asd-ops --test quiet", timeout = "30m" },
   { run = "cargo test --workspace", timeout = "30m" },
   { run = "cargo test -p asd-store -p asd --no-default-features --features sqlite", timeout = "30m" },
-  "git diff --exit-code 6b18865 -- bins/asd/tests crates/store/tests",
+  # Only changed or deleted files: later tasks add tests.
+  "git diff --exit-code --diff-filter=MD 6b18865 -- bins/asd/tests crates/store/tests",
 ]
 
 [[campaigns.missions.goals.tasks]]

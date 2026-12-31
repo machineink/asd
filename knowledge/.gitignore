@@ -1,3 +1,5 @@
 # OKF bundle
 *.bak
 .DS_Store
+.akb/
+*.okf-tmp

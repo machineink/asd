@@ -1,6 +1,6 @@
 # Architecture
 
-`asd` is a thin command line over `asd-store`, which applies the rules of `asd-core` inside database transactions. `asd-check` runs the commands a person approved. The same store will serve the MCP server and the web server in later phases, so every rule lives below the command line.
+`asd` is a thin command line. `asd-ops` holds what each command does, so that every interface runs the same code, and nothing in it prints or asks. `asd-store` applies the rules of `asd-core` inside database transactions. `asd-check` runs the commands a person approved. `asd-knowledge` reads and writes the project's akb bundle, and is the only crate that knows akb.
 
 ![Crates](diagrams/crates.svg)
 
@@ -11,7 +11,7 @@
 3. **Every write goes through `Db::tx`.** It holds a lock file, then opens an immediate transaction. The engine's own locks retry with sleeps and do not queue, so without the lock file a busy writer starves others until they time out.
 4. **Actions that need something have their own method.** Closing needs a lease or passing checks; approving and accepting need a person. `Store::act` refuses them, so no caller can go around.
 5. **A person is an actor named `human:`.** The command line allows that name only at a terminal. The store checks the name wherever only a person may act.
-6. **`local.db` never leaves the machine.** It holds leases, check approvals and conflict choices. Syncing a check never syncs trust in it.
+6. **`local.db` never leaves the machine.** It holds leases, check approvals, conflict choices and lessons waiting to be written. Syncing a check never syncs trust in it.
 
 ## Files
 
@@ -19,7 +19,7 @@
 |---|---|---|
 | `.asd/config.toml` | Settings | Yes |
 | `.asd/work.db` | Items, links, events, checks, results | No |
-| `.asd/local.db` | Leases, approvals, choices, housekeeping | No |
+| `.asd/local.db` | Leases, approvals, choices, waiting lessons, housekeeping | No |
 | `.asd/export/` | Optional exports | Yes |
 
 All worktrees of a repository share the `.asd` beside its common git directory.
@@ -44,6 +44,27 @@ A merge runs as `--no-ff --no-commit` inside a transaction. This matters: a plai
 2. applies a person's or agent's earlier choice, if neither side has changed since;
 3. stops with every remaining conflict, or checks parents and cycles across the whole plan;
 4. commits, or rolls back with nothing changed.
+
+## What only a person can do
+
+Approving, accepting, answering a manual check and taking someone's claim are in `bins/asd/src/person.rs`, next to the question at the terminal. They are not in `asd-ops`, so the MCP server cannot offer them by mistake. The store checks the actor as well.
+
+## Knowledge
+
+The work database and the bundle cannot share a transaction, so a lesson is written in four steps:
+
+1. Put it in the outbox in `local.db`, held.
+2. Close the item. If that fails, take the lesson out again.
+3. Stop holding it.
+4. Write the file, record a `learned` event on the item, and take it out.
+
+Every command that writes also sends what is waiting. A held lesson goes only if its item has closed, which covers a crash between steps 2 and 3. A lesson's ID comes from its item and its words, so a retry finds the first copy. Tests stop the process at each point.
+
+Before its first write, asd ignores `.akb/`, which holds lock files, and sets `merge=union` on `log.md`. Every lesson adds a line at the same place in that log, so without it two branches would always conflict.
+
+**Recall** ranks with akb's text search and then by ontology class: lessons, rules, decisions, controls, failure modes and workflows count for more. Filler words are ignored, and the score needed grows with the length of the question. Without both, a task's full description matched everything. `crates/knowledge/tests/recall.rs` measures it on this repository's own bundle: 17 of 20 questions find a right concept in the first five, and 9 unrelated texts find nothing.
+
+**The ontology is a contract.** `knowledge/ontology/asd.ttl` is its only source. Tests compare it with every kind, state, action, transition and link type in the code, so neither can change alone.
 
 ## Two engines
 

@@ -50,15 +50,29 @@ STYLE = f"""
     </marker>
   </defs>"""
 
-W, H = 260, 84
-# name: (x, y, kind, description, main external crates)
+W, H, GAP = 260, 80, 32
+# Rows from the top. Each crate: name, kind, description, main external crates.
+ROWS = [
+    [("asd", "bin", "command line", "clap")],
+    [("asd-ops", "native", "what each command does", "")],
+    [("asd-knowledge", "native", "recall, lessons, one graph", "akb · oxigraph")],
+    [("asd-store", "native", "items, events, claims, sync", "doltlite or rusqlite")],
+    [("asd-check", "native", "runs approved checks", "sha2 · regex"), ("asd-core", "wasm", "rules, with no I/O", "")],
+]
+# name: (x, y, kind, description, external)
 CRATES = {
-    "asd": (250, 90, "bin", "command line", "clap"),
-    "asd-store": (250, 230, "native", "items, events, claims, sync", "doltlite or rusqlite"),
-    "asd-check": (90, 370, "native", "runs approved checks", "sha2 · regex"),
-    "asd-core": (410, 370, "wasm", "rules, with no I/O", ""),
+    name: (90 + 320 * n if len(row) > 1 else 250, 90 + r * (H + GAP), *rest)
+    for r, row in enumerate(ROWS)
+    for n, (name, *rest) in enumerate(row)
 }
-EDGES = [("asd", "asd-store"), ("asd-store", "asd-check"), ("asd-store", "asd-core")]
+HEIGHT = 90 + len(ROWS) * (H + GAP)
+EDGES = [
+    ("asd", "asd-ops"),
+    ("asd-ops", "asd-knowledge"),
+    ("asd-knowledge", "asd-store"),
+    ("asd-store", "asd-check"),
+    ("asd-store", "asd-core"),
+]
 
 
 def cargo_edges() -> set[tuple[str, str]]:
@@ -104,9 +118,9 @@ def svg() -> str:
             text(x + W / 2, top + 38, ext, "ext")
     body = "\n".join(parts)
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="760" height="490" viewBox="0 0 760 490" role="img" aria-labelledby="t d">\n'
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="760" height="{HEIGHT}" viewBox="0 0 760 {HEIGHT}" role="img" aria-labelledby="t d">\n'
         '  <title id="t">asd crate dependency graph</title>\n'
-        '  <desc id="d">The asd binary uses asd-store, which uses asd-check and asd-core.</desc>'
+        '  <desc id="d">The asd binary uses asd-ops, which uses asd-knowledge, then asd-store, then asd-check and asd-core.</desc>'
         f'{STYLE}\n  <rect class="bg" width="100%" height="100%"/>\n{body}\n</svg>\n'
     )
 

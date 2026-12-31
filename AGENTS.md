@@ -40,8 +40,10 @@ If the person asks for something that is not in asd, do it. You do not need a pl
 |---|---|
 | `crates/core` | Kinds, states and rules. No I/O; also builds for WebAssembly |
 | `crates/check` | Runs a goal's commands |
+| `crates/ops` | What each command does. Prints nothing |
+| `crates/knowledge` | The only crate that uses akb: recall, lessons, the check, the graph |
 | `crates/store` | Storage, leases, sync, and import and export |
-| `bins/asd` | The CLI. `src/guide.rs` is the manual |
+| `bins/asd` | The CLI, and what only a person can do. `src/guide.rs` is the manual |
 | `plans/` | Plan files. `plans/phase-2.toml` is the current work |
 | `.internal/specs`, `.internal/plans` | The specification, and the code-level plan for each phase |
 | `knowledge/` | What the project knows, as an akb bundle. Start at `knowledge/index.md` |
