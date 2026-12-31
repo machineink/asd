@@ -7,6 +7,8 @@ use std::path::PathBuf;
 ///
 /// Output is JSON unless stdout is a terminal. Errors are JSON envelopes
 /// {"error": {kind, code, reason, message, hint?}} with stable exit codes.
+///
+/// Start with `asd guide`. Agents start with `asd prime`.
 #[derive(Debug, Parser)]
 #[command(
     name = "asd",
@@ -248,10 +250,15 @@ pub enum StateArg {
 pub enum Command {
     /// Print the version and storage engine.
     Version,
+    /// Explain how asd works, or one topic or command, with examples.
+    Guide {
+        /// Topic or command, such as checks or check run. Default: list them.
+        name: Vec<String>,
+    },
     /// Describe every command, flag and exit code as JSON.
     Schema {
-        /// One command, such as "check run".
-        command: Option<String>,
+        /// One command, such as check run.
+        command: Vec<String>,
     },
     /// Create a project in this repository.
     Init {
@@ -284,8 +291,10 @@ pub enum Command {
     Edit {
         /// Item.
         id: String,
+        /// New title.
         #[arg(long)]
         title: Option<String>,
+        /// New Markdown body. It replaces the old one.
         #[arg(long)]
         body: Option<String>,
         /// 0 (critical) to 4 (backlog).
@@ -294,6 +303,7 @@ pub enum Command {
         /// P0 to P4.
         #[arg(long)]
         severity: Option<String>,
+        /// New owner.
         #[arg(long)]
         owner: Option<String>,
     },
@@ -359,6 +369,7 @@ pub enum Command {
     Renew {
         /// Item.
         id: String,
+        /// How long from now, such as 1h. Default: the project's claim_ttl.
         #[arg(long)]
         ttl: Option<String>,
         #[command(flatten)]
@@ -441,6 +452,7 @@ pub enum Command {
     Import(ImportCmd),
     /// Write work out as JSONL.
     Export {
+        /// What to write.
         #[arg(long, value_enum, default_value = "jsonl")]
         format: ExportFormat,
         /// File to write. Default: stdout.

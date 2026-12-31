@@ -133,7 +133,9 @@ To have an agent write the plan, start it with `asd prime --mode plan`. That tel
 - **Start with `asd prime`.** It prints the rules, the current claim, its goal and checks, and recent notes, within a size limit. Run it again after losing context.
 - **Give every parallel agent its own name** in `ASD_ACTOR`, such as `agent:pi-1`.
 - **Output is JSON** unless stdout is a terminal. `--json` and `--text` override that.
-- **`asd schema`** describes every command, flag and exit code as JSON. It is generated from the command definition, so it cannot drift.
+- **`asd guide` is the manual.** `asd guide checks` explains a topic, and `asd guide check run` a command, with its flags, exit codes and examples. `asd prime` and usage errors point to it.
+- **`asd schema`** describes the same commands as JSON, for programs. Both are generated from the command definition, so they cannot drift.
+- **Tell your agents to run it.** One line in your repository's `AGENTS.md` is enough: "Run `asd prime` before anything else, and again after losing context." [This repository's](AGENTS.md) is an example. Pi and most other harnesses load that file by themselves.
 - **Errors** are `{"error": {kind, code, reason, message, hint?}}`, as in akb:
 
 | Exit code | Meaning |

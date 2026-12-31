@@ -199,7 +199,12 @@ fn the_example_works_and_planning_mode_shows_it() {
     assert_eq!(v["goals_without_checks"], serde_json::json!([]));
     let o = asd(d.path(), &["prime", "--mode", "plan"]);
     let text = String::from_utf8(o.stdout).unwrap();
-    for want in ["asd plan apply", "asd = 1", &id(&v["items"][0])] {
+    for want in [
+        "asd plan apply",
+        "asd = 1",
+        "asd guide plans",
+        &id(&v["items"][0]),
+    ] {
         assert!(text.contains(want), "{want}: {text}");
     }
     let s = ok(d.path(), &["plan", "schema"]);
