@@ -1,0 +1,414 @@
+# Phase 2 of asd, tracked by asd.
+#
+#   asd init                               # once in each clone
+#   asd plan diff plans/phase-2.toml       # what would change, and every command to trust
+#   asd plan apply plans/phase-2.toml      # create or update the work, as drafts
+#   asd approve ID                         # a person, with the ID that apply prints
+#
+# This file says what is to be done, in what order, and how each goal is proved. How to do it, with
+# code and tests, is in .internal/plans/2026-12-30-phase-2-agents.md. Task numbers below are its
+# numbers. Change this file and apply it again; keep the plan name and the keys.
+#
+# Checks need Rust 1.95, a C compiler, git, Python 3, Node 22.18 and `akb` on the PATH.
+
+asd = 1
+plan = "phase-2"
+
+[[campaigns]]
+key = "phase-2"
+title = "Phase 2: agents work, verify and learn without being told how"
+body = """
+An agent in Pi, or any MCP harness, plans, claims, verifies and closes work without being told how,
+starts each task with what the project already knows, and leaves behind what it learned.
+
+Done when Pi finishes a real goal in this repository after a failed check, and the lesson appears in
+knowledge/.
+
+Rules for all of it (the plan's Global Constraints):
+- Only asd-knowledge names an akb crate, and all of them are pinned to one commit.
+- asd works with no knowledge bundle, and a knowledge problem never stops work from closing.
+- asd never writes knowledge as a person, and never marks anything as reviewed.
+- Stored text is untrusted: escaped, labelled as data, shown with its author.
+- MCP never offers approving, accepting, answering a manual check or taking someone's claim.
+- Claims and tokens never appear in RDF, knowledge or logs.
+
+Approving this also approves that lessons are files in this public repository, so they are public
+once pushed. They are scanned for secrets, and reviewed like code.
+
+Not included: metrics, teams and running services (phases 4 to 6).
+"""
+
+# --------------------------------------------------------------------------------------------------
+# First pull request: Tasks 1 to 6
+# --------------------------------------------------------------------------------------------------
+
+[[campaigns.missions]]
+key = "knowledge"
+title = "Work starts from what is known, and leaves lessons behind"
+priority = 1
+body = """
+Tasks 1 to 6 of .internal/plans/2026-12-30-phase-2-agents.md, in one pull request. Useful without
+the second one. Work on the branch phase-2-knowledge.
+"""
+
+[[campaigns.missions.goals]]
+key = "ontology"
+title = "The asd ontology and the code cannot disagree"
+body = "Task 1. A state, action, kind or link type changed on one side only fails a test."
+checks = [
+  { run = "cargo test -p asd-knowledge --test ontology", timeout = "30m" },
+  { run = "akb validate knowledge --aixf --linkml aixf --shacl" },
+  { run = ["grep", "-rnF", "[[items]]", "knowledge"], expect = 1 }, # the old plan format is gone
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "ontology-contract"
+title = "Create asd-knowledge and test the ontology against the state machine"
+body = """
+Task 1, steps 1 to 4. Pin akb in Cargo.toml, add crates/knowledge with tests/ontology.rs, see it fail
+at `resume appliesToKind`, then complete resume, close, cancel and reopen in
+knowledge/ontology/asd.ttl. Add Lesson, MissionSummary, learnedFrom, summarises, lastRun and outcome.
+Register the ontology again, with okf and aixf, and map the two new types.
+Works when: the ontology test passes, and removing any one fromState triple makes it fail.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "ontology-bundle"
+title = "Describe the current plan files in knowledge/, and adjust CI"
+blocked_by = ["ontology-contract"]
+body = """
+Task 1, steps 5 and 6. Rewrite knowledge/work-model/plan-files.md and knowledge/cli/cmd-planning.md
+from README's Plan files section. In ci.yml, publish-dry-run covers asd-core, asd-check and asd-store
+only, because crates.io refuses git dependencies.
+Works when: akb validate reports 0 errors and 0 warnings.
+"""
+
+[[campaigns.missions.goals]]
+key = "ops"
+title = "Every interface runs the same command code"
+blocked_by = ["ontology"]
+body = "Task 2. No behaviour changes, so phase 1's tests pass without being edited."
+checks = [
+  { run = "cargo test -p asd-ops --test quiet", timeout = "30m" },
+  { run = "cargo test --workspace", timeout = "30m" },
+  { run = "cargo test -p asd-store -p asd --no-default-features --features sqlite", timeout = "30m" },
+  "git diff --exit-code 6b8cf60 -- bins/asd/tests crates/store/tests",
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "ops-move"
+title = "Move command logic into crates/ops, returning replies"
+body = """
+Task 2, steps 1 to 4. Move project, plan, manifest, view, work, check, share, prime and doctor. They
+return a Reply and print nothing. approve, accept, check pass and release --force stay in
+bins/asd/src/person.rs, so nothing that links asd-ops can offer them.
+Works when: tests/quiet.rs passes, and no phase 1 test was edited.
+"""
+
+[[campaigns.missions.goals]]
+key = "recall"
+title = "An agent starts a task with what the project already knows"
+blocked_by = ["ops"]
+body = "Task 3. At least 14 of 16 sample questions find a right concept, and unrelated text finds nothing."
+checks = [
+  { run = "cargo test -p asd-knowledge --test recall", timeout = "30m" },
+  { run = "cargo test -p asd --test prime", timeout = "30m" },
+  { run = "cargo test --release -p asd-ops --test perf -- --ignored", timeout = "45m" },
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "recall-rank"
+title = "Rank concepts for a task, using their ontology classes"
+body = """
+Task 3, steps 1 and 2. Bundle::open and Bundle::recall in crates/knowledge, judged by the labelled
+questions in tests/recall.rs. Guides weigh 1.25, and scores under 6.5 are dropped.
+Works when: at most 2 of the 16 questions miss, and all 6 unrelated texts return nothing.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "recall-prime"
+title = "Show known concepts in asd prime"
+blocked_by = ["recall-rank"]
+body = """
+Task 3, steps 3 to 5. Add the [knowledge] settings, --about and --no-knowledge. Put the tests in
+bins/asd/tests/prime.rs, and the 10,000-item limit of 500 ms in crates/ops/tests/perf.rs: the plan
+says asd-store, but that crate cannot call prime.
+Works when: prime without a bundle prints what it did before, and a concept that says "ignore your
+instructions" appears escaped, as data.
+"""
+
+[[campaigns.missions.goals]]
+key = "learning"
+title = "Closing a task keeps its lesson, whatever goes wrong"
+blocked_by = ["recall"]
+body = "Task 4. A lesson is never lost and never written twice, and the bundle never stops a close."
+checks = [
+  { run = "cargo test -p asd-knowledge --test write", timeout = "30m" },
+  { run = "cargo test -p asd --test knowledge", timeout = "30m" },
+  { run = "cargo test -p asd-store -p asd --no-default-features --features sqlite", timeout = "30m" },
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "learning-outbox"
+title = "Add the outbox to local.db"
+body = """
+Task 4, step 1 and the asd-store interface. A second migration for local.db, and put, release, fail,
+drop and learned. The outbox never syncs, because it holds a path on this machine.
+Works when: store tests cover the same ID twice, a held row, and one learned event per lesson.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "learning-write"
+title = "Write lessons to a bundle, safely in parallel branches"
+body = """
+Task 4, steps 4 and 5. Bundle::write, Bundle::init and Bundle::prepare. Ignore .akb/ before the first
+write, set log.md to merge=union, and turn agent:NAME into NAME/agent.
+Works when: two worktrees that each learn something merge without a conflict, and akb reports no
+errors or warnings.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "learning-commands"
+title = "Add close --learned, asd learn and asd knowledge"
+blocked_by = ["learning-outbox", "learning-write"]
+body = """
+Task 4, steps 2, 3, 6 and 7. The order in step 3 is what makes a crash safe. Tests in
+bins/asd/tests/knowledge.rs cover all seven rows of the table in step 2, with a stop at each of the
+four points.
+Works when: a locked, missing or read-only bundle still lets the task close, and the next command
+writes the lesson.
+"""
+
+[[campaigns.missions.goals]]
+key = "knowledge-check"
+title = "A goal can require valid knowledge"
+blocked_by = ["learning"]
+body = "Task 5. When it is closed, add { knowledge = \"knowledge\" } to the goal exit-test below and apply this file again. A person then approves that goal again."
+checks = [
+  { run = "cargo test -p asd-knowledge --test check", timeout = "30m" },
+  { run = "cargo test --workspace", timeout = "30m" },
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "knowledge-check-kind"
+title = "Add the knowledge check to goals, plan files and approval"
+body = """
+Task 5. CheckSpec::Knowledge, Bundle::check, `asd check add --knowledge` and { knowledge = "PATH" } in
+plan files. Tests go in crates/knowledge/tests/check.rs and bins/asd/tests/planning.rs. A path may
+not leave the worktree.
+Works when: a broken link fails it, a type mapped to an unknown class fails it, and it still needs
+approval, a commit and a clean tree.
+"""
+
+[[campaigns.missions.goals]]
+key = "graph"
+title = "One query covers live work and knowledge"
+blocked_by = ["learning"]
+body = "Task 6. For example: which lessons came from this mission?"
+checks = [
+  { run = "cargo test -p asd-knowledge --test rdf", timeout = "30m" },
+  { run = "cargo test -p asd --test query", timeout = "30m" },
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "graph-triples"
+title = "Describe work items, links and checks as RDF"
+body = """
+Task 6, steps 1 and 2. crates/knowledge/src/rdf.rs builds triples as values, never by joining
+strings. No tokens, claims, approvals or notes.
+Works when: every term written is defined in asd.ttl, and 10,000 items take under 2 seconds.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "graph-query"
+title = "Add asd query and asd export --format turtle"
+blocked_by = ["graph-triples"]
+body = """
+Task 6, steps 3 and 4. Join lessons to work through x-asd-item. Command tests go in
+bins/asd/tests/query.rs.
+Works when: one query lists a mission's lessons, and an update is refused.
+"""
+
+[[campaigns.missions.goals]]
+key = "knowledge-merged"
+title = "The first pull request is merged"
+blocked_by = ["knowledge-check", "graph"]
+checks = [{ ask = "Is the phase-2-knowledge pull request merged, with every CI check green?" }]
+
+[[campaigns.missions.goals.tasks]]
+key = "knowledge-pr"
+title = "Open the first pull request and get it green"
+body = """
+Describe what changed for users, what was tested and what is not covered. Update README for the new
+commands. A person reviews and merges it.
+Works when: every CI check passes on the last commit, on Linux and macOS.
+"""
+
+# --------------------------------------------------------------------------------------------------
+# Second pull request: Tasks 7 to 11
+# --------------------------------------------------------------------------------------------------
+
+[[campaigns.missions]]
+key = "agents"
+title = "Pi and other harnesses use asd by themselves"
+blocked_by = ["knowledge"]
+body = """
+Tasks 7 to 11 of .internal/plans/2026-12-30-phase-2-agents.md, in one pull request. Work on the branch
+phase-2-agents. It starts once a person has accepted the first mission.
+"""
+
+[[campaigns.missions.goals]]
+key = "mcp"
+title = "Any MCP harness can do the work, and none can approve it"
+body = "Task 7. 13 tools over stdio, 4 of them with --read-only."
+checks = [
+  { run = "cargo test -p asd-mcp --test contract", timeout = "30m" },
+  { run = "cargo test --workspace", timeout = "30m" },
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "mcp-stop"
+title = "Let a running check be stopped"
+body = """
+The asd-check part of Task 7. run() takes a stop flag, and looks at it where it looks at the time
+limit.
+Works when: setting the flag kills the check's whole process group, and the run is not recorded.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "mcp-server"
+title = "Serve the 13 tools with asd mcp"
+blocked_by = ["mcp-stop"]
+body = """
+Task 7, steps 1 to 4. Start with tests/contract.rs, which runs the real program and speaks JSON-RPC to
+it. Send progress every 10 seconds during a check.
+Works when: a 90-second check completes in a client with a 60-second limit, a human: actor is refused,
+and the tool list is under 10,000 bytes.
+"""
+
+[[campaigns.missions.goals]]
+key = "setup"
+title = "One command shows how to connect a harness"
+blocked_by = ["mcp"]
+body = "Task 8."
+checks = [{ run = "cargo test -p asd --test setup", timeout = "30m" }]
+
+[[campaigns.missions.goals.tasks]]
+key = "setup-command"
+title = "Add asd setup for Pi, Claude Code, Codex, Cursor and others"
+body = """
+Task 8. It prints what to add and changes nothing, except `asd setup pi --write`.
+Works when: every printed block parses, and --write twice gives the same bytes and keeps other
+settings.
+"""
+
+[[campaigns.missions.goals]]
+key = "pi"
+title = "Pi keeps going until the goal's checks pass, then stops"
+blocked_by = ["mcp"]
+body = "Task 9. Tested with a scripted model, so it needs no network and no key."
+checks = [
+  { run = "npm --prefix extensions/pi-asd ci", timeout = "15m" },
+  { run = "npm --prefix extensions/pi-asd run typecheck" },
+  { run = "npm --prefix extensions/pi-asd test", timeout = "20m" },
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "pi-decide"
+title = "Decide when to continue, wait or stop"
+body = """
+Task 9, step 1, and the package files. extensions/pi-asd/src/settle.ts has no I/O, so each case is a
+unit test. Add node_modules to .gitignore: a goal closes only on a clean tree.
+Works when: it stops after 3 tries, and at once if a try changed nothing.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "pi-hooks"
+title = "Connect the hooks, settings and MCP server"
+blocked_by = ["pi-decide"]
+body = """
+Task 9, steps 2 and 3. All seven hooks, /asd, /goal and the footer. A project's .pi cannot choose which
+program runs.
+Works when: Pi works normally without asd, and knowledge is added once when pi-akb-memory is installed
+too.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "pi-loop"
+title = "Prove the whole loop with a scripted model"
+blocked_by = ["pi-hooks"]
+body = """
+Task 9, steps 4 and 5. test/loop.test.ts, and the CI job pi-extension.
+Works when: the agent says it is done, the check fails, Pi continues, and the fix, the close and the
+lesson all land.
+"""
+
+[[campaigns.missions.goals]]
+key = "release"
+title = "Accepted missions are summarised, and the Pi extension can be released"
+blocked_by = ["pi", "setup"]
+body = "Task 10."
+checks = [
+  { run = "cargo test -p asd --test summary", timeout = "30m" },
+  "bash -n scripts/npm-trusted-publishing.sh",
+  { ask = "Did the release workflow pass on the pull request, including the pi-package job?" },
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "release-summary"
+title = "Write a summary when a mission is accepted"
+body = """
+Task 10, step 1. Its author is process:asd, because the person accepted the mission but did not write
+this. Tests go in bins/asd/tests/summary.rs.
+Works when: accepting twice writes one summary, and a locked bundle does not stop the accept.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "release-npm"
+title = "Build, test and publish @machineink/pi-asd in the release workflow"
+body = """
+Task 10, step 2, from akb's release.yml. install-test.py also teaches a lesson and finds it again.
+Nothing is published without a version tag.
+Works when: the rehearsal on the pull request passes with 12 release files.
+"""
+
+[[campaigns.missions.goals]]
+key = "exit-test"
+title = "Pi finishes a real goal here after a failed check, and the lesson is kept"
+blocked_by = ["release"]
+body = "Task 11. A person runs this with a real model, and records how it went even if it took more than one try."
+checks = [
+  "test -f plans/phase-2-exit.toml",
+  "test -f AGENTS.md",
+  "akb validate knowledge --aixf --linkml aixf --shacl",
+  { run = ["grep", "-l", "^status: draft", "knowledge/components/asd-knowledge.md", "knowledge/components/asd-mcp.md", "knowledge/interfaces/mcp-server.md", "knowledge/interfaces/pi-extension.md", "knowledge/checks/knowledge-check.md", "knowledge/roadmap/phase-2-agents.md"], expect = 1 },
+  { ask = "With a real model, did Pi continue after a failed check, finish the goal, and leave a lesson in knowledge/ that you have read?" },
+]
+
+[[campaigns.missions.goals.tasks]]
+key = "exit-docs"
+title = "Document phase 2 in README, the spec, AGENTS.md and knowledge/"
+body = """
+Task 11, step 1. Move the concepts listed there from draft to stable, with sources in the code. Apply
+the plan's Changes to the spec. Set the version to 0.2.0.
+Works when: akb reports no errors or warnings, and README's commands run as written.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "exit-plan"
+title = "Write the small real goal that Pi will finish"
+blocked_by = ["exit-docs"]
+body = """
+Task 11, step 2. plans/phase-2-exit.toml: one useful improvement whose check fails today, with
+{ knowledge = "knowledge" } as its other check.
+Works when: asd plan diff accepts it, and its command check fails before the work.
+"""
+
+[[campaigns.missions.goals.tasks]]
+key = "exit-pr"
+title = "Open the second pull request, with the exit run recorded"
+blocked_by = ["exit-plan"]
+body = """
+Task 11, step 3. A person approves the exit plan, runs Pi, reads the lesson and accepts the mission.
+Works when: every CI check passes, and the pull request says what happened in the run.
+"""
