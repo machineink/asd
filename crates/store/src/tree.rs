@@ -93,7 +93,7 @@ impl Store {
             };
             let mut made = vec![];
             for (p, id) in plan.items.iter().zip(&ids) {
-                let parent = p.parent.as_deref().map(&find).transpose()?;
+                let parent = p.parent.as_deref().map(find).transpose()?;
                 if !p.kind.accepts_parent(parent.as_ref().map(|p| p.1)) {
                     return rule(format!(
                         "a {} cannot sit under {}: {:?}",
