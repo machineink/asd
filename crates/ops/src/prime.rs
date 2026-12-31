@@ -229,7 +229,7 @@ pub fn prime(p: &Project, goal: Option<&str>, about: About, budget: usize) -> Ou
     }
     o += &format!("\nYou are {}.", esc(&p.actor));
     if p.actor == "agent:unknown" {
-        o += " Set ASD_ACTOR to a name no other agent uses, such as agent:pi-1.";
+        o += " With the asd_ tools that does not matter. To use the asd command, set ASD_ACTOR to a name no other agent uses, such as agent:pi-1.";
     }
     o += "\n";
     let work = mine.first().map(|c| p.store.item(&c.item)).transpose()?;

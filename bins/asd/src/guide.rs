@@ -439,6 +439,12 @@ const COMMANDS: &[Entry] = &[
         ],
     ),
     (
+        "setup",
+        "",
+        "Works without a project. Without --write it changes nothing.",
+        &["asd setup claude-code", "asd setup pi --write"],
+    ),
+    (
         "mcp",
         "",
         "A harness starts this; `asd setup` shows how. It refuses to act as a person.",

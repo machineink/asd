@@ -5,6 +5,7 @@ mod guide;
 mod out;
 mod person;
 mod schema;
+mod setup;
 
 use crate::cli::{
     CheckCmd, Cli, Command, ConflictCmd, DepCmd, ExportFormat, ImportCmd, KindArg, KnowledgeCmd,
@@ -160,6 +161,7 @@ fn run(cli: Cli) -> Out {
         }
         Command::Init { remote } => return plan::init(&here, remote.as_deref()),
         Command::Doctor { fix } => return doctor::doctor(&here, *fix),
+        Command::Setup { harness, write } => return setup::setup(&here, *harness, *write),
         Command::Mcp { read_only, project } => {
             let dir = project.clone().unwrap_or(here);
             return mcp(&dir, cli.actor.as_deref(), *read_only);
@@ -175,6 +177,7 @@ fn run(cli: Cli) -> Out {
         | Command::Schema { .. }
         | Command::Init { .. }
         | Command::Doctor { .. }
+        | Command::Setup { .. }
         | Command::Mcp { .. } => Ok(Reply::none()),
         Command::Campaign(m) => make(Kind::Campaign, m),
         Command::Mission(m) => make(Kind::Mission, m),
