@@ -7,7 +7,7 @@ tags:
   - operations
 generated:
   by: akb/0.1.0
-  at: 2026-12-31T02:55:34Z
+  at: 2026-12-31T20:30:00Z
 status: stable
 sources:
   - id: s1
@@ -31,7 +31,9 @@ links:
 | Database busy | Waits up to 10 s, then exit 2 with a retry hint |
 | Newer database than binary | Refuses to open and names the version needed |
 | Database damaged | `asd doctor --fix` restores from the last good Dolt commit or export |
-| Bundle locked or missing (phase 2) | Work closes; the knowledge write stays queued in the outbox |
+| Bundle locked, missing or read-only | Work closes. The lesson waits in the outbox and a later command writes it |
+| Crash while closing with a lesson | Nothing is lost or written twice |
+| MCP client leaves while checks run | The checks are stopped and nothing is recorded |
 
 No failure loses an event or leaves an item half changed. [^s1]
 

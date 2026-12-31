@@ -5,9 +5,10 @@ A command-line tool for coding agents to plan, claim, verify and close work, and
 - **Goals close on evidence.** A goal has checks. It closes only when they pass on the current commit, whatever an agent says.
 - **Many agents, no collisions.** Claims are leases. If an agent dies, its work returns to the queue with its notes.
 - **People stay in charge.** A person approves each plan and the commands it may run, and accepts the result.
+- **They learn.** An agent leaves behind what the next one needs, and the next one sees it when it fits.
 - **No server.** Work lives in one embedded, versioned database that clones can sync and merge.
 
-**Status:** phase 1, the core command line. Packages are built and tested, but nothing is published yet. akb knowledge, MCP, the Pi extension, metrics, service levels and the web view come in later phases: see the [specification](.internal/specs/2026-12-30-asd-design.md).
+**Status:** 0.2.0, phases 1 and 2: the command line, knowledge, the MCP server and the Pi extension. Packages are built and tested, but nothing is published yet. Metrics, service levels and the web view come in later phases: see the [specification](.internal/specs/2026-12-30-asd-design.md).
 
 ## Work model
 
@@ -27,6 +28,7 @@ From the first release on:
 |---|---|
 | Homebrew | `brew install machineink/tap/asd` |
 | .NET 10 SDK | `dotnet tool install -g MachineInk.Asd` |
+| Pi | `pi install npm:@machineink/pi-asd`, with asd on your PATH |
 | Archive | [Releases](https://github.com/machineink/asd/releases), with checksums and build provenance |
 
 Until then, install from source with Rust 1.95 or later and a C compiler:
@@ -128,6 +130,19 @@ asd approve m-cwbr1          # a person opens it
 
 To have an agent write the plan, start it with `asd prime --mode plan`. That tells it how to plan, shows the format and lists what is already planned. It builds later with plain `asd prime`.
 
+## Connect your agent
+
+`asd setup` shows what to add, for `pi`, `claude-code`, `codex`, `cursor` or `generic`:
+
+```bash
+asd setup pi --write        # adds the extension to this project's .pi/settings.json
+asd setup claude-code       # prints each file and what to add to it
+```
+
+**[Pi](extensions/pi-asd)** gets the most. Each prompt starts with the current work and what is known about it. When the agent says it is done but its goal's checks fail, it is sent back with the output, at most 3 times. Until the extension is on npm, use it from a checkout: `pi -e path/to/asd/extensions/pi-asd/src/index.ts`.
+
+**Any MCP client** can start `asd mcp`, which offers 13 tools over stdio. Approving, accepting, answering a manual check and taking someone's claim are not among them. `--read-only` offers only the four that read. Each session gets a name of its own, long checks report progress, and claims are renewed while the agent works.
+
 ## For agents
 
 - **Start with `asd prime`.** It prints the rules, the current claim, its goal and checks, and recent notes, within a size limit. Run it again after losing context.
@@ -156,6 +171,7 @@ A project can keep what it knows in an [akb](https://github.com/machineink/akb) 
 - **Work teaches.** `asd close ID --learned "..."` keeps something the next agent needs, with the item and commit it came from. It names the files to commit.
 - **Work never waits for knowledge.** If the bundle is locked, missing or read-only, the work closes, and a later command writes the lesson. A crash loses nothing and writes nothing twice.
 - **Lessons are as public as the repository.** Known secret formats are refused. Agents' lessons are marked unverified until a person reviews them in akb.
+- **Accepted missions leave a summary:** what each set out to do, what came of it, and its lessons.
 - **Goals can require it:** `checks = [{ knowledge = "knowledge" }]` fails on errors, broken links and classes that do not exist.
 - **One graph.** `asd query` answers SPARQL over live work and knowledge, in the [`asd:` ontology](knowledge/ontology/asd.ttl):
 
@@ -181,6 +197,7 @@ Everything else works without a bundle.
 | `asd dep add A --blocks B` | Order work |
 | `asd check add\|run\|pass\|list` | Goal checks. `pass` is person only |
 | `asd learn`, `asd knowledge init\|status`, `asd query` | Keep and ask about what is known |
+| `asd setup HARNESS`, `asd mcp` | Connect a coding agent |
 | `asd sync`, `asd conflict list\|resolve` | Share work between clones |
 | `asd import beads FILE`, `asd export` | JSONL in and out, and RDF out |
 | `asd doctor [--fix]` | Find and repair problems |
@@ -211,15 +228,17 @@ Epics become missions with a goal for their tasks. Imported missions are drafts:
 - **Approval covers the command, not the files it runs.** If the check is `./test.sh`, an agent can still edit `test.sh`. Review changes to tests as you would any other code.
 - **Stored text is untrusted,** and so is knowledge. `asd prime` marks it as data and escapes it. Terminal output has control characters removed.
 - **Secrets are refused** in titles, bodies, notes and checks when they match a known format. This is a safety net, not a guarantee.
-- **Known limit:** an agent with full shell access runs as the same user as you. It could imitate a person at a terminal or edit the database. Person-only commands prevent mistakes, not a determined attacker. Signed-in approval comes with the server.
+- **Known limit:** an agent with full shell access runs as the same user as you. It could imitate a person at a terminal or edit the database. Person-only commands prevent mistakes, not a determined attacker. Signed-in approval comes with the server. The MCP server alone does not give an agent a shell.
+- **A cloned repository cannot choose what runs.** The Pi extension ignores a program named in a project's own settings.
 
 ## Crates
 
-<p align="center"><img src="docs/diagrams/crates.svg" alt="Crate dependency graph: the asd binary uses asd-ops, then asd-knowledge, asd-store, asd-check and asd-core" width="720"></p>
+<p align="center"><img src="docs/diagrams/crates.svg" alt="Crate dependency graph: the asd binary uses asd-mcp and asd-ops, then asd-knowledge, asd-store, asd-check and asd-core" width="720"></p>
 
 | Crate | What |
 |---|---|
 | `asd` (`bins/asd`) | The command line |
+| `asd-mcp` (`crates/mcp`) | 13 tools for coding agents, over stdio |
 | `asd-ops` (`crates/ops`) | What each command does, shared by every interface. Prints nothing |
 | `asd-knowledge` (`crates/knowledge`) | Recall, lessons, the knowledge check and the graph. The only crate that uses akb |
 | `asd-store` (`crates/store`) | Items, events, claims, checks, sync, import and export |
@@ -237,6 +256,7 @@ cargo test -p asd-store --no-default-features --features sqlite   # the fallback
 scripts/smoke-test.sh                                             # ASD=path/to/asd
 scripts/install-test.py path/to/asd                               # plan to accepted, at a terminal
 scripts/beads-interop.sh                                          # needs bd
+(cd extensions/pi-asd && npm ci && npm test)                      # needs cargo build first
 ```
 
 The first build compiles DoltLite, one large C file, which takes about 45 seconds.

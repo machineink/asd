@@ -31,4 +31,4 @@ Works across harnesses; Pi first because its hooks can inject context and contin
 
 ## Related
 
-- supports: [MCP server (planned)](../interfaces/mcp-server.md)
+- supports: [MCP server](../interfaces/mcp-server.md)

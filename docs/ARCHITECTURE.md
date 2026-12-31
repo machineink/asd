@@ -66,6 +66,28 @@ Before its first write, asd ignores `.akb/`, which holds lock files, and sets `m
 
 **The ontology is a contract.** `knowledge/ontology/asd.ttl` is its only source. Tests compare it with every kind, state, action, transition and link type in the code, so neither can change alone.
 
+**Summaries** of accepted missions use the same outbox. Nothing about them can stop the acceptance. Their author is `process:asd`, because the person accepted the work and did not write the text.
+
+## Agents
+
+`asd-mcp` turns tool calls into calls to `asd-ops`, so a tool and a command cannot disagree. Its catalogue is kept under 10,000 bytes by a test, because every session pays for it in tokens.
+
+- **Long checks:** clients give up after about a minute without a message, so the server reports progress every 10 seconds.
+- **A client that leaves:** checks are stopped at once and record nothing. `rmcp` would otherwise wait for them.
+- **Names:** a server without a name makes one up. Two sessions with one name would share claims.
+
+The Pi extension asks one question when the agent stops: is its work finished?
+
+| State of its work | What happens |
+|---|---|
+| Nothing claimed, or the prompt changed nothing | It stops |
+| It still holds a task | It is asked to finish and close it, or to say why it waits |
+| Other tasks of the goal are open | It stops. The goal's checks are not expected to pass yet |
+| The last task is done, and a check fails or something is not committed | It is sent back with the output |
+| 3 attempts, or an attempt that changed nothing | The task moves to `waiting` with the reason |
+
+`extensions/pi-asd/src/settle.ts` decides, with no I/O. The tests also run real Pi sessions with a scripted model.
+
 ## Two engines
 
 DoltLite is a fork of SQLite with the same SQL. Both export the same C symbols, so one binary can hold only one. `crates/store/src/db.rs` is the only file that knows which. All tests except sync run on both, so SQLite stays a working fallback. The file formats differ; `asd export` moves data between them.

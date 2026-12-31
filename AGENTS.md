@@ -42,9 +42,11 @@ If the person asks for something that is not in asd, do it. You do not need a pl
 | `crates/check` | Runs a goal's commands |
 | `crates/ops` | What each command does. Prints nothing |
 | `crates/knowledge` | The only crate that uses akb: recall, lessons, the check, the graph |
+| `crates/mcp` | The MCP server. Each tool calls `crates/ops` |
+| `extensions/pi-asd` | The Pi extension, in TypeScript |
 | `crates/store` | Storage, leases, sync, and import and export |
 | `bins/asd` | The CLI, and what only a person can do. `src/guide.rs` is the manual |
-| `plans/` | Plan files. `plans/phase-2.toml` is the current work |
+| `plans/` | Plan files. `plans/phase-2-exit.toml` is the current work |
 | `.internal/specs`, `.internal/plans` | The specification, and the code-level plan for each phase |
 | `knowledge/` | What the project knows, as an akb bundle. Start at `knowledge/index.md` |
 | `docs/ARCHITECTURE.md` | How the parts fit |
@@ -61,6 +63,8 @@ cargo test -p asd-store -p asd --no-default-features --features sqlite
 - Write the test first, and see it fail. A bug fix needs a test that fails without it.
 - A new command needs an entry in `bins/asd/src/guide.rs`. A test fails until it has one.
 - Both storage engines must pass.
+- Changed `extensions/pi-asd`? Also run `cargo build -p asd`, then `npm ci`, `npm run typecheck` and
+  `npm test` there.
 - Do not weaken a check or edit a test to make it pass. Say what is wrong instead.
 
 ## Git

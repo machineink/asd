@@ -14,7 +14,7 @@ sources:
   - id: s1
     resource: https://github.com/machineink/asd/blob/main/crates/store/src/sync.rs
   - id: s2
-    resource: https://github.com/machineink/asd/blob/main/bins/asd/src/share.rs
+    resource: https://github.com/machineink/asd/blob/main/crates/ops/src/share.rs
 links:
   - rel: part-of
     to: sync
@@ -36,7 +36,7 @@ x-okf-class: asd:SyncConflict
 - A merge that would break the plan (dependency cycle, broken parent) is refused. [^s1][^s2]
 
 [^s1]: https://github.com/machineink/asd/blob/main/crates/store/src/sync.rs
-[^s2]: https://github.com/machineink/asd/blob/main/bins/asd/src/share.rs
+[^s2]: https://github.com/machineink/asd/blob/main/crates/ops/src/share.rs
 
 ## Related
 

@@ -8,7 +8,7 @@ tags:
   - phase-1
 generated:
   by: akb/0.1.0
-  at: 2026-12-31T02:55:34Z
+  at: 2026-12-31T20:30:00Z
 status: stable
 sources:
   - id: s1
@@ -36,6 +36,9 @@ links:
    agent, file new work instead of doing it unasked, commit then `check run` then `close`,
    `wait` when stuck, never weaken checks or edit `.asd`, only a person approves or accepts).
 2. The current claim, its goal, the goal's checks and their states, and recent notes.
+3. Up to five concepts from the bundle that fit the task, with author and trust. `--about TEXT` asks
+   about something else, and `--no-knowledge` leaves this out.
+4. Where the manual is: `asd guide`.
 
 # Safety
 

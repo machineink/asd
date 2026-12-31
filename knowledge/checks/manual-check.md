@@ -13,7 +13,7 @@ sources:
   - id: s1
     resource: https://github.com/machineink/asd/blob/main/crates/check/src/lib.rs
   - id: s2
-    resource: https://github.com/machineink/asd/blob/main/bins/asd/src/check.rs
+    resource: https://github.com/machineink/asd/blob/main/crates/ops/src/check.rs
 links:
   - rel: part-of
     to: asd-check
@@ -41,7 +41,7 @@ x-okf-class: asd:ManualCheck
 check run like any other and is judged against the current commit. [^s1][^s2]
 
 [^s1]: https://github.com/machineink/asd/blob/main/crates/check/src/lib.rs
-[^s2]: https://github.com/machineink/asd/blob/main/bins/asd/src/check.rs
+[^s2]: https://github.com/machineink/asd/blob/main/crates/ops/src/check.rs
 
 ## Related
 
