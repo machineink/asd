@@ -8,6 +8,7 @@ use asd_check::{CheckSpec, KnowledgeSpec, ManualSpec, Outcome, secrets};
 use asd_knowledge::Bundle;
 use asd_store::{CheckState, RunRecord, StoreError, Tree};
 use serde_json::{Value, json};
+use std::sync::atomic::AtomicBool;
 
 /// Most output shown for one check.
 const SHOWN: usize = 4000;
@@ -72,7 +73,8 @@ fn tail(s: &str) -> String {
     s[at..].to_string()
 }
 
-pub fn run(p: &Project, goal: &str, only: &[String]) -> Out {
+/// Run a goal's checks. Setting `stop` ends the one that is running and skips the rest.
+pub fn run(p: &Project, goal: &str, only: &[String], stop: &AtomicBool) -> Out {
     let defs = p.store.checks(goal)?;
     if defs.is_empty() {
         p.store.item(goal)?;
@@ -95,7 +97,8 @@ pub fn run(p: &Project, goal: &str, only: &[String]) -> Out {
             CheckSpec::Manual(_) => continue,
             CheckSpec::Knowledge(spec) => knowledge(p, spec),
             CheckSpec::Command(spec) => {
-                asd_check::run(spec, &p.top, |h| p.store.is_approved(h).unwrap_or(false))?
+                let trusted = |h: &str| p.store.is_approved(h).unwrap_or(false);
+                asd_check::run(spec, &p.top, trusted, stop)?
             }
         };
         let after = p.tree();

@@ -2,13 +2,13 @@
 type: Project File
 id: local-db
 title: local.db (machine-local database)
-description: "The database of what must stay on this machine: leases, check approvals, conflict choices and housekeeping."
+description: "The database of what must stay on this machine: leases, check approvals, conflict choices, waiting lessons and housekeeping."
 tags:
   - storage
   - security
 generated:
   by: akb/0.1.0
-  at: 2026-12-31T02:55:33Z
+  at: 2026-12-31T20:30:00Z
 status: stable
 sources:
   - id: s1
@@ -29,7 +29,7 @@ x-okf-class: asd:LocalDatabase
 
 # Tables
 
-`claim`, `check_approval`, `resolution`, `meta`.
+`claim`, `check_approval`, `resolution`, `knowledge_outbox`, `meta`.
 
 # Why separate
 

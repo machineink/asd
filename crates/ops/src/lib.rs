@@ -29,6 +29,8 @@ pub enum Form {
     Reading,
     /// Always the text: it is a file's content.
     Raw,
+    /// Nothing at all.
+    Silent,
 }
 
 /// What a command has to say.
@@ -51,6 +53,15 @@ impl Reply {
             text,
             exit: exit::OK,
             form: Form::Raw,
+        }
+    }
+    /// Nothing to print.
+    pub fn none() -> Self {
+        Self {
+            json: Value::Null,
+            text: String::new(),
+            exit: exit::OK,
+            form: Form::Silent,
         }
     }
     pub fn reading(json: Value, text: String) -> Self {
@@ -219,6 +230,7 @@ impl From<CheckError> for Fail {
             CheckError::NotApproved(_) => Fail::new(exit::VALIDATION, "checkNotApproved", m)
                 .hint("a person reviews and trusts it with asd approve"),
             CheckError::Empty => Fail::rule(m),
+            CheckError::Stopped => Fail::new(exit::CHECK, "checkStopped", m),
             CheckError::Start(..) => Fail::new(exit::IO, "checkDidNotStart", m),
         }
     }

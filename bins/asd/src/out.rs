@@ -23,7 +23,7 @@ pub fn choose(json: bool, text: bool) {
 }
 fn as_text(form: Form) -> bool {
     match (form, ASKED.get().copied().unwrap_or(Asked::Nothing)) {
-        (Form::Raw, _) | (_, Asked::Text) => true,
+        (Form::Raw | Form::Silent, _) | (_, Asked::Text) => true,
         (_, Asked::Json) => false,
         (Form::Reading, _) => true,
         (Form::Either, _) => std::io::stdout().is_terminal(),
@@ -48,6 +48,9 @@ fn pretty(v: &serde_json::Value) -> String {
 /// Print a reply or an error envelope, and return the exit status.
 pub fn show(r: Out) -> i32 {
     let r = r.and_then(|r| {
+        if r.form == Form::Silent {
+            return Ok(r.exit);
+        }
         if as_text(r.form) {
             print(&r.text)?;
         } else {

@@ -5,6 +5,7 @@ mod guide;
 mod out;
 mod person;
 mod schema;
+mod setup;
 
 use crate::cli::{
     CheckCmd, Cli, Command, ConflictCmd, DepCmd, ExportFormat, ImportCmd, KindArg, KnowledgeCmd,
@@ -24,7 +25,7 @@ use asd_ops::{
 use asd_store::Edit;
 use clap::{CommandFactory, Parser};
 use serde_json::json;
-use std::{io::Read, path::Path};
+use std::{io::Read, path::Path, sync::atomic::AtomicBool};
 
 fn main() {
     let cli = match Cli::try_parse() {
@@ -107,6 +108,22 @@ fn json_text(v: &serde_json::Value) -> Out {
     ))
 }
 
+/// Serve MCP until the client leaves. Without a name the server makes one up, so that two servers
+/// never share claims.
+fn mcp(dir: &Path, actor: Option<&str>, read_only: bool) -> Out {
+    let made_up = || -> Result<String, Fail> {
+        let n = getrandom::u32().map_err(|e| Fail::io(format!("random source: {e}")))?;
+        Ok(format!("agent:mcp-{n:08x}"))
+    };
+    let actor = match actor {
+        Some(a) => a.to_string(),
+        None => made_up()?,
+    };
+    let tools = asd_mcp::Toolbox::new(dir.to_path_buf(), &actor, read_only, guide::pages())?;
+    asd_mcp::serve_stdio(tools)?;
+    Ok(Reply::none())
+}
+
 fn run(cli: Cli) -> Out {
     let Some(cmd) = cli.command else {
         return Ok(Reply::raw(Cli::command().render_help().to_string()));
@@ -144,6 +161,11 @@ fn run(cli: Cli) -> Out {
         }
         Command::Init { remote } => return plan::init(&here, remote.as_deref()),
         Command::Doctor { fix } => return doctor::doctor(&here, *fix),
+        Command::Setup { harness, write } => return setup::setup(&here, *harness, *write),
+        Command::Mcp { read_only, project } => {
+            let dir = project.clone().unwrap_or(here);
+            return mcp(&dir, cli.actor.as_deref(), *read_only);
+        }
         _ => {}
     }
     let p = Project::open(&here, person::actor(cli.actor.as_deref(), &here)?)?;
@@ -154,7 +176,9 @@ fn run(cli: Cli) -> Out {
         | Command::Guide { .. }
         | Command::Schema { .. }
         | Command::Init { .. }
-        | Command::Doctor { .. } => Ok(Reply::raw("")),
+        | Command::Doctor { .. }
+        | Command::Setup { .. }
+        | Command::Mcp { .. } => Ok(Reply::none()),
         Command::Campaign(m) => make(Kind::Campaign, m),
         Command::Mission(m) => make(Kind::Mission, m),
         Command::Task(m) => make(Kind::Task, m),
@@ -183,7 +207,7 @@ fn run(cli: Cli) -> Out {
             plan::create(&p, Kind::Bug, new.into(), x)
         }
         Command::Plan(c) => match c {
-            PlanCmd::New { .. } | PlanCmd::Schema => Ok(Reply::raw("")),
+            PlanCmd::New { .. } | PlanCmd::Schema => Ok(Reply::none()),
             PlanCmd::Diff { file } => plan::apply(&p, &plan_file(&file)?, true),
             PlanCmd::Apply { file } => plan::apply(&p, &plan_file(&file)?, false),
             PlanCmd::Export { id, out } => plan::export(&p, &id, out.as_deref()),
@@ -307,7 +331,7 @@ fn run(cli: Cli) -> Out {
                 };
                 check::add(&p, &goal, what, optional)
             }
-            CheckCmd::Run { goal, only } => check::run(&p, &goal, &only),
+            CheckCmd::Run { goal, only } => check::run(&p, &goal, &only, &AtomicBool::new(false)),
             CheckCmd::Pass { goal, check } => person::pass(&p, &goal, &check),
             CheckCmd::List { goal } => check::list(&p, &goal),
         },

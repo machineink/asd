@@ -439,6 +439,18 @@ const COMMANDS: &[Entry] = &[
         ],
     ),
     (
+        "setup",
+        "",
+        "Works without a project. Without --write it changes nothing.",
+        &["asd setup claude-code", "asd setup pi --write"],
+    ),
+    (
+        "mcp",
+        "",
+        "A harness starts this; `asd setup` shows how. It refuses to act as a person.",
+        &["asd mcp", "asd mcp --read-only"],
+    ),
+    (
         "doctor",
         "errors",
         "Without --fix it changes nothing.",
@@ -578,6 +590,18 @@ pub fn guide(name: &[String]) -> Out {
         json!({"name": name, "text": body, "command": found}),
         body,
     ))
+}
+
+/// The topics, for agents that have MCP and no terminal.
+pub fn pages() -> Vec<asd_mcp::Page> {
+    TOPICS
+        .iter()
+        .map(|t| asd_mcp::Page {
+            name: t.0.into(),
+            summary: t.1.into(),
+            text: t.2.into(),
+        })
+        .collect()
 }
 
 /// Where to read about the command a person or agent was trying to run.

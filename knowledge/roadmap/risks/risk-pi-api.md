@@ -31,4 +31,4 @@ Thin extension, tested against a pinned and the latest version. [^s1]
 
 ## Related
 
-- relates-to: [Pi extension (planned)](../../interfaces/pi-extension.md)
+- relates-to: [Pi extension](../../interfaces/pi-extension.md)

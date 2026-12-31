@@ -7,7 +7,7 @@ tags:
   - security
 generated:
   by: akb/0.1.0
-  at: 2026-12-31T02:55:34Z
+  at: 2026-12-31T20:30:00Z
 status: stable
 sources:
   - id: s1
@@ -27,7 +27,7 @@ An agent could approve its own work.
 
 # Control
 
-Approve, accept, `check pass` and force-release need a `human:` actor confirmed at a terminal, and will be absent from MCP. [^s1][^s2]
+Approve, accept, `check pass` and force-release need a `human:` actor confirmed at a terminal, and are absent from MCP. [^s1][^s2]
 
 [^s1]: https://github.com/machineink/asd/blob/main/.internal/specs/2026-12-30-asd-design.md
 [^s2]: https://github.com/machineink/asd/blob/main/README.md

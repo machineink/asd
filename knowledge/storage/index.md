@@ -7,7 +7,7 @@ Directory: `storage/`
 # Project File
 
 * [config.toml](config-toml.md) - The project's committed settings file: project ID and claim TTL in phase 1.
-* [local.db (machine-local database)](local-db.md) - The database of what must stay on this machine: leases, check approvals, conflict choices and housekeeping.
+* [local.db (machine-local database)](local-db.md) - The database of what must stay on this machine: leases, check approvals, conflict choices, waiting lessons and housekeeping.
 * [work.db (shared database)](work-db.md) - The shared DoltLite database of items, links, events, checks and results, synced between clones.
 
 # Storage Engine
@@ -17,4 +17,4 @@ Directory: `storage/`
 
 # Directories
 
-* [tables/](tables/) - 10 concepts
+* [tables/](tables/) - 11 concepts

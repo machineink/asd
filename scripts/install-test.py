@@ -82,6 +82,7 @@ with tempfile.TemporaryDirectory() as d:
     git("init", "-q", "-b", "main")
     git("config", "user.name", "Test")
     agent("init")
+    agent("knowledge", "init")
     open("plan.toml", "w").write(PLAN)
     mission, goal, task = [i["id"] for i in agent("plan", "apply", "plan.toml")["items"]]
     agent("claim", task, code=5)  # not approved yet
@@ -92,10 +93,17 @@ with tempfile.TemporaryDirectory() as d:
     git("add", ".")
     git("commit", "-qm", "work")
     agent("check", "run", goal)
-    agent("close", task, "--evidence", "created the file")
+    r = agent("close", task, "--evidence", "created the file", "--learned", "The check looks at the top folder")
+    assert r["lesson"]["status"] == "written", r
+    git("add", ".")
+    git("commit", "-qm", "lesson")
+    agent("check", "run", goal)
     agent("close", goal)
     person("accept", mission, answer=mission)
     assert agent("show", mission)["state"] == "closed"
+    p = subprocess.run([ASD, "prime", "--about", "which top folder does the check use"], env=ENV, capture_output=True, text=True)
+    assert "The check looks at the top folder" in p.stdout, p
+    assert os.path.exists(f"knowledge/memories/mission-{mission}.md")
     assert agent("doctor")["ok"]
     os.chdir("/")
-print(f"{ASD} {version['version']} ({version['engine']}): plan, approve, claim, check, close and accept all work")
+print(f"{ASD} {version['version']} ({version['engine']}): plan, approve, claim, check, learn, close and accept all work")

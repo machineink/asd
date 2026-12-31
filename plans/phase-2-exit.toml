@@ -1,0 +1,48 @@
+# The exit test of phase 2: an agent in Pi does one real, small job in this repository.
+#
+#   asd init                                     # once in each clone; finds knowledge/
+#   asd plan apply plans/phase-2-exit.toml
+#   asd approve ID                               # a person, with the ID that apply prints
+#   pi -e ./extensions/pi-asd/src/index.ts "Do the next task"
+#   asd accept ID                                # a person, after reading the change and the lesson
+#
+# It passes if the agent finishes without being told how, after a check that failed, and leaves a
+# lesson in knowledge/. Write in the pull request what happened, whether or not it passed.
+#
+# Checks need Rust 1.95 and a C compiler. The first run compiles the database engine.
+
+asd = 1
+plan = "phase-2-exit"
+
+[[missions]]
+key = "typo"
+title = "asd guide helps after a typing mistake"
+body = """
+`asd guide cheks` says only that there is no such topic. An agent then lists everything and reads it
+again. It should name what was probably meant, so that the next command is right.
+"""
+
+[[missions.goals]]
+key = "suggests"
+title = "asd guide suggests the topic or command that was meant"
+body = """
+The error's hint names the closest topic or command, as a command to run. When nothing is close, the
+hint stays as it is today. The message, reason and exit code do not change.
+"""
+checks = [
+  { run = ["sh", "-c", "cargo run -q -p asd -- guide cheks 2>/dev/null | grep -q 'asd guide checks'"] },
+  { run = ["sh", "-c", "cargo run -q -p asd -- guide clam 2>/dev/null | grep -q 'asd guide claim'"] },
+  { run = ["sh", "-c", "cargo run -q -p asd -- guide zzzzzz 2>/dev/null | grep -q 'asd guide lists every topic'"] },
+  "cargo clippy -p asd --all-targets -- -D warnings",
+  { run = "cargo test -p asd", timeout = "20m" },
+  { knowledge = "knowledge" },
+]
+
+[[missions.goals.tasks]]
+key = "suggest"
+title = "Suggest the closest topic or command in asd guide"
+body = """
+The lookup is in bins/asd/src/guide.rs. Write a test first. Add no dependency: clap is already here,
+and a small edit distance is a few lines. Compare with whole command names such as "check run" too.
+Close the task with a lesson if you learned something the next agent needs.
+"""

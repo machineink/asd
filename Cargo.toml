@@ -6,11 +6,12 @@ members = [
     "crates/check",
     "crates/knowledge",
     "crates/ops",
+    "crates/mcp",
     "bins/asd",
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 license = "Apache-2.0"
@@ -21,12 +22,13 @@ categories = ["command-line-utilities", "development-tools"]
 
 [workspace.dependencies]
 # internal
-asd-core = { path = "crates/core", version = "0.1.0" }
-asd-store = { path = "crates/store", version = "0.1.0", default-features = false }
-asd-check = { path = "crates/check", version = "0.1.0" }
+asd-core = { path = "crates/core", version = "0.2.0" }
+asd-store = { path = "crates/store", version = "0.2.0", default-features = false }
+asd-check = { path = "crates/check", version = "0.2.0" }
 
-asd-ops = { path = "crates/ops", version = "0.1.0", default-features = false }
-asd-knowledge = { path = "crates/knowledge", version = "0.1.0", default-features = false }
+asd-mcp = { path = "crates/mcp", version = "0.2.0", default-features = false }
+asd-ops = { path = "crates/ops", version = "0.2.0", default-features = false }
+asd-knowledge = { path = "crates/knowledge", version = "0.2.0", default-features = false }
 
 # akb. Only asd-knowledge may use these. Pinned to a commit because v0.1.0 has no write lock.
 akb-okf = { git = "https://github.com/machineink/akb", rev = "51c9ba448628f8342b241f3438e45f5ea934c0b8", features = ["fs"] }
@@ -42,6 +44,7 @@ getrandom = "0.3"
 oxrdf = "0.3"
 proptest = { version = "1", default-features = false, features = ["std"] }
 regex = "1"
+rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
@@ -50,6 +53,7 @@ sha2 = "0.11"
 shlex = "1"
 tempfile = "3"
 thiserror = "2"
+tokio = { version = "1", features = ["rt", "io-std", "macros", "time"] }
 toml = "0.9"
 
 [profile.release]

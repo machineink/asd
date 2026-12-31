@@ -12,7 +12,7 @@ generated:
 status: stable
 sources:
   - id: s1
-    resource: https://github.com/machineink/asd/blob/main/bins/asd/src/doctor.rs
+    resource: https://github.com/machineink/asd/blob/main/crates/ops/src/doctor.rs
   - id: s2
     resource: https://github.com/machineink/asd/blob/main/.internal/specs/2026-12-30-asd-design.md
 links:
@@ -36,7 +36,7 @@ A command exits 2 or 3 with the hint `run asd doctor`, or the database will not 
 2. `asd doctor --fix` to set the damaged file aside and restore from the last good Dolt commit or export.
 3. Keep an export (`asd export`) for recovery between engines or after format changes. [^s1][^s2]
 
-[^s1]: https://github.com/machineink/asd/blob/main/bins/asd/src/doctor.rs
+[^s1]: https://github.com/machineink/asd/blob/main/crates/ops/src/doctor.rs
 [^s2]: https://github.com/machineink/asd/blob/main/.internal/specs/2026-12-30-asd-design.md
 
 ## Related

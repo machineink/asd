@@ -121,3 +121,9 @@
 * **Creation**: [Risk: agents write weak checks to pass them](roadmap/risks/risk-weak-checks.md) by akb/0.1.0
 * **Creation**: [Risk: too much structure for small work](roadmap/risks/risk-too-much-structure.md) by akb/0.1.0
 * **Creation**: [asd ontology](overview/ontology.md) by akb/0.1.0
+* **Creation**: [asd-ops](components/asd-ops.md) by akb/0.1.0
+* **Creation**: [knowledge_outbox table](storage/tables/knowledge-outbox.md) by akb/0.1.0
+* **Creation**: [Learn from work](workflows/wf-learn-from-work.md) by akb/0.1.0
+* **Creation**: [Knowledge commands](cli/cmd-knowledge.md) by akb/0.1.0
+* **Creation**: [Harness commands](cli/cmd-harness.md) by akb/0.1.0
+* **Update**: Phase 2 is built, so its concepts describe what exists.

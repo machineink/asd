@@ -240,6 +240,16 @@ pub enum Mode {
     /// Plan the work: how to write a plan file, and what is planned already.
     Plan,
 }
+/// Coding agents asd knows how to set up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Harness {
+    Pi,
+    ClaudeCode,
+    Codex,
+    Cursor,
+    /// Anything else that speaks MCP.
+    Generic,
+}
 /// Kind filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum KindArg {
@@ -508,6 +518,24 @@ pub enum Command {
         /// File to write. Default: stdout.
         #[arg(long, value_name = "FILE")]
         out: Option<PathBuf>,
+    },
+    /// Show what to add to a coding agent's configuration.
+    Setup {
+        /// The agent.
+        #[arg(value_enum)]
+        harness: Harness,
+        /// Add it. Only for pi, and only to this project.
+        #[arg(long)]
+        write: bool,
+    },
+    /// Serve the tools for coding agents over MCP, on stdin and stdout.
+    Mcp {
+        /// Offer only the tools that change nothing.
+        #[arg(long)]
+        read_only: bool,
+        /// Project to serve. Default: the current folder.
+        #[arg(long, value_name = "FOLDER")]
+        project: Option<PathBuf>,
     },
     /// Find problems, and repair them with --fix.
     Doctor {

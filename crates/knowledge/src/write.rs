@@ -240,7 +240,10 @@ impl Bundle {
             link("contradicts", c);
         }
         for a in &l.about {
-            link("relates-to", a);
+            // A summary may name a lesson that is only on another branch.
+            if self.has(a)? {
+                link("relates-to", a);
+            }
         }
         let text = if l.body.trim().is_empty() {
             &l.title
@@ -258,7 +261,14 @@ impl Bundle {
                 title: l.title.clone(),
                 content: text.clone(),
                 type_name: Some(l.type_name.clone()),
-                description: Some(first_sentence(text)),
+                description: Some(if l.type_name == "Lesson" {
+                    first_sentence(text)
+                } else {
+                    format!(
+                        "What came of the mission {}.",
+                        l.title.trim_end_matches('.')
+                    )
+                }),
                 tags: vec![l.type_name.to_lowercase().replace(' ', "-")],
                 sources,
                 links,

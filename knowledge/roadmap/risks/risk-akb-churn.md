@@ -36,4 +36,4 @@ Pinned tag, with all use behind asd-knowledge. [^s1]
 ## Related
 
 - relates-to: [akb](../../external/akb.md)
-- relates-to: [asd-knowledge (planned)](../../components/asd-knowledge.md)
+- relates-to: [asd-knowledge](../../components/asd-knowledge.md)

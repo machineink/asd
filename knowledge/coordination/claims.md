@@ -15,7 +15,7 @@ sources:
   - id: s2
     resource: https://github.com/machineink/asd/blob/main/docs/ARCHITECTURE.md
   - id: s3
-    resource: https://github.com/machineink/asd/blob/main/bins/asd/src/work.rs
+    resource: https://github.com/machineink/asd/blob/main/crates/ops/src/work.rs
 links:
   - rel: references
     to: claim-table
@@ -57,7 +57,7 @@ Claims are exclusive on one machine. Until phase 5, two machines should work on 
 
 [^s1]: https://github.com/machineink/asd/blob/main/crates/store/src/claims.rs
 [^s2]: https://github.com/machineink/asd/blob/main/docs/ARCHITECTURE.md
-[^s3]: https://github.com/machineink/asd/blob/main/bins/asd/src/work.rs
+[^s3]: https://github.com/machineink/asd/blob/main/crates/ops/src/work.rs
 
 ## Related
 

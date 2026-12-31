@@ -7,7 +7,7 @@ tags:
   - storage
 generated:
   by: akb/0.1.0
-  at: 2026-12-31T02:55:33Z
+  at: 2026-12-31T20:30:00Z
 status: stable
 sources:
   - id: s1
@@ -31,7 +31,7 @@ x-okf-class: asd:SharedDatabase
 # Tables
 
 `item`, `dep`, `event`, `check_def`, `check_run`, `external_ref`, plus `asd_schema` for the
-migration version. Planned: `commitment`, `knowledge_link`, `knowledge_outbox`.
+migration version. Planned: `commitment`.
 
 # Rules
 

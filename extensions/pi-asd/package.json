@@ -1,0 +1,58 @@
+{
+  "name": "@machineink/pi-asd",
+  "version": "0.2.0",
+  "description": "asd for pi: plan, claim, verify and close work, start each prompt with what matters, and keep going until the goal's checks pass.",
+  "license": "Apache-2.0",
+  "author": "Machine Ink <hello@machineink.dev>",
+  "homepage": "https://github.com/machineink/asd/tree/main/extensions/pi-asd#readme",
+  "bugs": {
+    "url": "https://github.com/machineink/asd/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/machineink/asd.git",
+    "directory": "extensions/pi-asd"
+  },
+  "type": "module",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "asd",
+    "tasks",
+    "planning",
+    "agents",
+    "delivery"
+  ],
+  "files": [
+    "src/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --test test/*.test.ts",
+    "prepack": "node scripts/prepack.mjs"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

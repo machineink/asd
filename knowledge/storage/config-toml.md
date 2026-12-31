@@ -11,7 +11,7 @@ generated:
 status: stable
 sources:
   - id: s1
-    resource: https://github.com/machineink/asd/blob/main/bins/asd/src/project.rs
+    resource: https://github.com/machineink/asd/blob/main/crates/ops/src/project.rs
 links:
   - rel: part-of
     to: project-directory
@@ -26,7 +26,7 @@ links:
 
 The spec adds bundle path, policies and service levels in later phases. [^s1]
 
-[^s1]: https://github.com/machineink/asd/blob/main/bins/asd/src/project.rs
+[^s1]: https://github.com/machineink/asd/blob/main/crates/ops/src/project.rs
 
 ## Related
 

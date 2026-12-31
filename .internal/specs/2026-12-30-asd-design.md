@@ -179,10 +179,8 @@ Memory mode is for tests and dry runs. DoltHub calls DoltLite [a beta](https://w
 | `check_run` | Each result: commit, duration, outcome, output hash |
 | `event` | Append-only log of every change, with actor and time |
 | `commitment` | SLO and SLA definitions |
-| `knowledge_link` | Item to akb concept reference |
-| `knowledge_outbox` | Knowledge writes not yet confirmed |
 | `external_ref` | Jira, GitHub or beads identifiers |
-| `claim`, `check_approval` | In `local.db` only |
+| `claim`, `check_approval`, `knowledge_outbox` | In `local.db` only. The last holds lessons not yet written |
 
 ### Write rules
 
@@ -234,7 +232,7 @@ Commands are short, never prompt an agent, and never open an editor.
 | `asd sync`, `asd conflict` | Shares work and resolves conflicts |
 | `asd import beads`, `asd export` | Exchanges JSONL; `--format turtle` writes RDF |
 | `asd mcp` | Starts the stdio MCP server; the web and HTTP server is the separate asd-server binary |
-| `asd setup pi` | Shows the Pi setup changes; `--write` applies them |
+| `asd setup <harness>` | Shows what to add for Pi, Claude Code, Codex, Cursor or any MCP client; `--write` applies it for Pi |
 | `asd doctor` | Finds and repairs problems |
 | `asd guide [TOPIC\|COMMAND]` | The manual, for agents and people: topics, and each command with flags, exit codes and examples. `asd prime` and usage errors point to it |
 | `asd schema` | Describes every command as JSON |
@@ -331,7 +329,7 @@ no
 | `asd prime` | Searches the bundle with the task’s text, and adds up to five good matches with their author and trust tier; none if nothing fits |
 | `asd close --learned` | Writes a lesson with the item and commit as sources |
 | `asd learn --contradicts <ref>` | Opens a contradiction in akb and leaves both claims in place |
-| Mission accepted | Writes one summary concept: intent, outcome, goals met, links to what was learned |
+| Mission accepted | Writes one summary concept: intent, goals met and dropped, links to what was learned. A problem with it never stops the acceptance |
 | Task or note created | Nothing goes to akb |
 
 ### Rules
@@ -365,8 +363,11 @@ no
 
 ### Rules
 
-- Approving, accepting, setting service levels and force-releasing a claim are not exposed.
+- Approving, accepting, answering a manual check, setting service levels and force-releasing a claim are not exposed. `human:` actors are refused.
 - `--read-only` hides every tool that writes.
+- A session without a name gets one of its own. Every call renews the session’s claims.
+- Checks report progress every 10 seconds. If the client cancels or leaves, they stop and record nothing.
+- The manual is offered as resources, `asd://guide/TOPIC`.
 - The server is limited to one project and rejects paths outside it.
 - Closing twice with the same token returns the first result, so agents can retry safely.
 - `akb mcp` stays a separate server for deeper knowledge work.
@@ -374,31 +375,32 @@ no
 
 ## Pi and other harnesses
 
-The Pi extension makes the workflow automatic, so it does not depend on the model remembering instructions. It is published as `@machineink/asd-pi` and written against [Pi 1.5.2](https://unpkg.com/@earendil-works/pi-coding-agent@1.5.2/docs/extensions.md).
+The Pi extension makes the workflow automatic, so it does not depend on the model remembering instructions. It is published as `@machineink/pi-asd` and written against [Pi 1.12.0](https://unpkg.com/@earendil-works/pi-coding-agent@1.12.0/docs/extensions.md).
 
 | Pi hook | Extension does |
 | --- | --- |
-| Extension load | Registers `asd mcp` with `pi.registerMcpServer` |
-| `session_start` | Checks the `asd` version and restores this session’s claim |
-| `before_agent_start` | Adds `asd prime` output |
-| `turn_end` | Renews the claim; records tokens and cost |
+| `session_start` | Checks the `asd` version, names the session and registers `asd mcp` |
+| `before_agent_start` | Adds `asd prime` output when it changed |
+| `turn_end` | Renews a claim that is running out |
 | `session_compact` | Marks context as lost, so the next start adds it again |
-| `agent_before_settle` | Runs the goal’s checks; on failure adds the result and requests one more run |
-| `session_shutdown` | Releases the claim if no work was recorded, otherwise leaves it to expire |
+| `agent_before_settle` | Asks for held work to be closed. After the goal’s last task, runs its checks; on failure adds the result and requests one more run |
+| `session_shutdown` | Notes the tokens used. Releases the claim if nothing was done, otherwise leaves it to expire |
 
 ### Limits on continuing
 
 - At most 3 automatic continuations per goal per session, configurable.
-- It stops early if two runs in a row produce the same failure and no file change.
+- It stops early if an attempt changed nothing.
+- While other tasks of the goal are open, its checks do not run, because they are not expected to pass.
 - At the limit, the item moves to `waiting` and the extension tells the person why.
 - Pressing Escape always wins. Pi skips `agent_before_settle` for an aborted run.
 - If `asd` is missing or fails, the extension warns once and Pi carries on.
+- A project’s own settings cannot choose which program runs as `asd`.
 
 The footer shows the current goal, checks passed and claim time left. `/asd` opens status, and `/goal` selects or changes the goal.
 
 ### Other harnesses
 
-Every MCP harness gets the 13 tools. `asd setup <harness>` prints the configuration and a session-start hook where one exists. Automatic continuation is available only where the harness has a hook for it.
+Every MCP harness gets the 13 tools. `asd setup <harness>` prints the configuration, with a session-start hook where one exists, and one line for the instructions file. Automatic continuation is available only where the harness has a hook for it.
 
 ## Metrics and service levels
 
@@ -551,7 +553,7 @@ Homebrew and NuGet both install the same release binaries, using the pipeline de
 | Homebrew | `brew install machineink/tap/asd` | Installs both binaries; formula added to the existing tap |
 | NuGet tool | `dotnet tool install -g MachineInk.Asd` | Installs the `asd` command; needs the .NET 10 SDK |
 | GitHub Releases | Download the archive, which holds both binaries | Includes checksums |
-| npm | `pi install npm:@machineink/asd-pi` | Pi extension only |
+| npm | `pi install npm:@machineink/pi-asd` | Pi extension only; needs `asd` on the PATH |
 
 ### Targets
 

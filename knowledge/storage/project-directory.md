@@ -13,7 +13,7 @@ sources:
   - id: s1
     resource: https://github.com/machineink/asd/blob/main/docs/ARCHITECTURE.md
   - id: s2
-    resource: https://github.com/machineink/asd/blob/main/bins/asd/src/project.rs
+    resource: https://github.com/machineink/asd/blob/main/crates/ops/src/project.rs
 links:
   - rel: references
     to: work-db
@@ -43,7 +43,7 @@ Created by `asd init`. Parallel agents in separate git worktrees see the same qu
 directory is found through git's common directory. [^s1][^s2]
 
 [^s1]: https://github.com/machineink/asd/blob/main/docs/ARCHITECTURE.md
-[^s2]: https://github.com/machineink/asd/blob/main/bins/asd/src/project.rs
+[^s2]: https://github.com/machineink/asd/blob/main/crates/ops/src/project.rs
 
 ## Related
 

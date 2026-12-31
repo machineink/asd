@@ -67,6 +67,12 @@ The recall figures come from questions and answers written for this plan, on one
 | Query with the goal's title too | Only when there is no task | A few general words, added to every task, matched too much |
 | `asd ready` also sends waiting lessons | Only commands that write do | A read-only MCP server must not write |
 | akb reports broken links as errors | asd's check fails on them itself | akb only warns, because its format tolerates them |
+| Pi runs the goal's checks each time the agent stops | Only when no other task of the goal is open | One task of several would have been sent back for work that was not its own |
+| Pi insists only on checks | It also asks for held work to be closed | An agent that never closed its task looked finished |
+| MCP calls only do what they say | Each also renews the session's own claims, and the manual is offered as resources | A long session lost its claim between calls |
+| The plan tool's schema comes from the plan format | Written by hand, shorter, and compared with it by a test | The generated one took most of the 10,000 bytes |
+| Codex is set up in `~/.codex` | In the project's `.codex/config.toml` | It then applies to this project only |
+| A summary links every lesson | Only lessons that are in the bundle here | One on another branch would be a broken link |
 
 ## File Structure
 

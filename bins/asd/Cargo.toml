@@ -20,17 +20,20 @@ path = "src/main.rs"
 
 [features]
 default = ["doltlite"]
-doltlite = ["asd-ops/doltlite"]
-sqlite = ["asd-ops/sqlite"]
+doltlite = ["asd-ops/doltlite", "asd-mcp/doltlite"]
+sqlite = ["asd-ops/sqlite", "asd-mcp/sqlite"]
 
 [dependencies]
 asd-check.workspace = true
 asd-core.workspace = true
+asd-mcp.workspace = true
 asd-ops.workspace = true
 asd-store.workspace = true
 clap.workspace = true
+getrandom.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
 expectrl.workspace = true
 tempfile.workspace = true
+toml.workspace = true
