@@ -101,6 +101,8 @@ your work. Exit 5 with similarLesson means someone already said it.
 
 A lesson never stops work from closing. If the bundle is locked or missing, the lesson waits on this
 machine and a later command writes it. `asd knowledge status` shows what is waiting.
+
+`asd query` answers questions across work and knowledge, such as which lessons came from a mission.
 Never put a secret or anything private in a lesson: it is as public as the repository.
 ",
     ),
@@ -418,12 +420,22 @@ const COMMANDS: &[Entry] = &[
         &["asd import beads issues.jsonl"],
     ),
     (
+        "query",
+        "learning",
+        "Work uses the asd: ontology: asd:Goal, asd:hasParent, asd:inState, asd:learnedFrom. It cannot change anything.",
+        &[
+            "asd query \"SELECT ?t WHERE { ?g a asd:Goal ; asd:inState asd:open ; asd:title ?t }\"",
+            "asd query -",
+        ],
+    ),
+    (
         "export",
         "",
         "",
         &[
             "asd export --out .asd/export/work.jsonl",
             "asd export --format beads",
+            "asd export --format turtle --out work.ttl",
         ],
     ),
     (

@@ -1,8 +1,8 @@
 //! Sync, conflicts, import and export.
 
 use crate::project::{Project, now};
-use crate::{Fail, Out, Reply, emit, line};
-use asd_store::{Side, Store};
+use crate::{Fail, Out, Reply, emit, graph, line};
+use asd_store::{Side, Store, StoreError};
 use serde_json::json;
 use std::{
     fs::File,
@@ -97,12 +97,25 @@ pub enum Format {
     Jsonl,
     /// Issues for `bd import`.
     Beads,
+    /// Work in the `asd:` ontology.
+    Turtle,
 }
 
 pub fn export(p: &Project, format: Format, out: Option<&Path>) -> Out {
+    let turtle = match format {
+        Format::Turtle => Some(graph::turtle(p)?),
+        _ => None,
+    };
     let write = |w: &mut dyn Write| match format {
         Format::Jsonl => p.store.export(w),
         Format::Beads => p.store.export_beads(w),
+        Format::Turtle => {
+            let text = turtle.as_deref().unwrap_or_default();
+            let n = p.store.items()?.len();
+            w.write_all(text.as_bytes())
+                .map(|()| n)
+                .map_err(|e| StoreError::Sql(e.to_string()))
+        }
     };
     let Some(path) = out else {
         // Collected first, so a failure part way never looks like a complete export.

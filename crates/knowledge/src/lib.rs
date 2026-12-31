@@ -4,6 +4,7 @@
 //! whoever shows it must mark it as data.
 
 mod check;
+pub mod rdf;
 mod write;
 
 pub use write::{Lesson, Written};

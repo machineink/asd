@@ -229,6 +229,8 @@ pub enum ExportFormat {
     Jsonl,
     /// Issues for `bd import`.
     Beads,
+    /// Work as RDF, in the asd ontology.
+    Turtle,
 }
 /// What an agent is about to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -493,7 +495,12 @@ pub enum Command {
     /// Bring work in.
     #[command(subcommand)]
     Import(ImportCmd),
-    /// Write work out as JSONL.
+    /// Ask about live work and knowledge together, in SPARQL.
+    Query {
+        /// SELECT, ASK or CONSTRUCT, or - for stdin. asd:, okf:, prov: and dcterms: need no PREFIX.
+        sparql: String,
+    },
+    /// Write work out: every record, issues for beads, or RDF.
     Export {
         /// What to write.
         #[arg(long, value_enum, default_value = "jsonl")]

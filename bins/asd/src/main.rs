@@ -15,7 +15,7 @@ use asd_core::{
     state::{Action, State},
 };
 use asd_ops::{
-    Fail, Out, Project, Reply, check, doctor, emit, exit, learn, manifest,
+    Fail, Out, Project, Reply, check, doctor, emit, exit, graph, learn, manifest,
     plan::{self, Extra},
     prime,
     project::now,
@@ -322,10 +322,15 @@ fn run(cli: Cli) -> Out {
                 .map_err(|e| Fail::io(format!("{}: {e}", file.display())))?;
             share::import_beads(&p, std::io::BufReader::new(f))
         }
+        Command::Query { sparql } => {
+            let text = if sparql == "-" { stdin()? } else { sparql };
+            graph::query(&p, &text)
+        }
         Command::Export { format, out } => {
             let f = match format {
                 ExportFormat::Jsonl => share::Format::Jsonl,
                 ExportFormat::Beads => share::Format::Beads,
+                ExportFormat::Turtle => share::Format::Turtle,
             };
             share::export(&p, f, out.as_deref())
         }

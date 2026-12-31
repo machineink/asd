@@ -275,7 +275,7 @@ asd:CommandCheck a owl:Class ; rdfs:label "Command check" ; rdfs:subClassOf asd:
 asd:ManualCheck a owl:Class ; rdfs:label "Manual check" ; rdfs:subClassOf asd:Check ; skos:notation "manual" ;
     rdfs:comment "A question only a person can answer; passed with `asd check pass`." .
 asd:KnowledgeCheck a owl:Class ; rdfs:label "Knowledge check" ; rdfs:subClassOf asd:Check ; skos:notation "knowledge" ;
-    rdfs:comment "Planned: passes when `akb validate` reports no errors for the bundle." .
+    rdfs:comment "A folder with an akb bundle. Passes when akb finds no errors, every link leads somewhere and every class exists." .
 asd:MetricCheck a owl:Class ; rdfs:label "Metric check" ; rdfs:subClassOf asd:Check ; skos:notation "metric" ;
     rdfs:comment "Planned: passes when a stated service level is within target." .
 

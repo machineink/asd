@@ -5,7 +5,7 @@ ontologies:
     file: ".okf/ontologies/asd.ttl"
     title: asd ontology
     version: "0.2.0"
-    imported_at: "2026-12-31T17:51:50Z"
+    imported_at: "2026-12-31T18:11:25Z"
   - prefix: prov
     iri: "http://www.w3.org/ns/prov#"
     file: ".okf/ontologies/prov.ttl"

@@ -465,3 +465,36 @@ fn a_goal_can_require_sound_knowledge() {
         (Some("knowledge"), Some("docs"))
     );
 }
+#[test]
+fn work_and_lessons_answer_one_question() {
+    let (d, _, t) = claimed();
+    ok(d.path(), &["close", &t, "--learned", LESSON]);
+    let q = "SELECT ?lesson ?from WHERE { ?l a asd:Lesson ; dcterms:title ?lesson ; asd:learnedFrom/asd:hasParent/asd:hasParent/asd:title ?m ; asd:learnedFrom ?from . FILTER(?m = \"Password reset\") }";
+    let v = ok(d.path(), &["query", q]);
+    assert_eq!(
+        v["results"]["bindings"][0]["lesson"]["value"], "A merge survives ROLLBACK",
+        "{v}"
+    );
+    let table = text(d.path(), &["query", q, "--text"]);
+    assert!(table.contains(&t) && !table.contains("urn:asd"), "{table}");
+    assert_eq!(
+        fails(d.path(), &["query", "DELETE WHERE { ?s ?p ?o }"]),
+        (1, "knowledgeError".into())
+    );
+    // Without a readable bundle, work still answers.
+    std::fs::remove_dir_all(d.path().join("knowledge")).unwrap();
+    let v = ok(
+        d.path(),
+        &[
+            "query",
+            "SELECT ?t WHERE { ?m a asd:Mission ; asd:title ?t }",
+        ],
+    );
+    assert_eq!(v["results"]["bindings"][0]["t"]["value"], "Password reset");
+    assert!(v["warning"].is_string());
+    let ttl = text(d.path(), &["export", "--format", "turtle"]);
+    assert!(
+        ttl.contains("asd:inState asd:closed") && !ttl.contains("token"),
+        "{ttl}"
+    );
+}
