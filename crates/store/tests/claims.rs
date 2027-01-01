@@ -66,6 +66,32 @@ fn many_processes_never_share_a_task() {
     );
 }
 
+/// A lease lasts from when it was given. It once began when the claim was asked for, so waiting
+/// for other agents used it up, and an agent could get one that had run out.
+#[test]
+fn waiting_for_a_claim_does_not_use_up_its_lease() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store::open(d.path()).unwrap();
+    let t = seed(&s, 1).remove(0);
+    let busy = |ms| {
+        let held = asd_store::hold_writes(&d.path().join("local.db")).unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            drop(held);
+        })
+    };
+    let other = busy(2_500);
+    let (_, c) = s.claim(None, "agent:a", now(), 2_000).unwrap().unwrap();
+    other.join().unwrap();
+    assert!(c.expires_at > now(), "it had run out when it was given");
+    assert_eq!(s.lease(&t, now()).unwrap().unwrap(), c);
+    // The same for keeping one.
+    let other = busy(1_500);
+    let until = s.renew(&t, &c.token, now(), 1_400).unwrap();
+    other.join().unwrap();
+    assert!(until > now());
+}
+
 #[test]
 fn an_expired_lease_is_taken_over_and_the_old_token_fails() {
     let d = tempfile::tempdir().unwrap();

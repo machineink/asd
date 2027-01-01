@@ -9,7 +9,10 @@ use asd_core::{
 };
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Instant,
+};
 
 /// A lease on one item.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -19,6 +22,17 @@ pub struct Claim {
     pub actor: String,
     pub token: String,
     pub expires_at: i64,
+}
+
+/// `now`, moved on by the time spent since `start` if that was long. A caller says what time it is
+/// before it waits for others, and a lease must last from when it is given.
+fn later(now: i64, start: Instant) -> i64 {
+    let waited = i64::try_from(start.elapsed().as_millis()).unwrap_or(i64::MAX);
+    if waited < 1_000 {
+        now
+    } else {
+        now.saturating_add(waited)
+    }
 }
 
 /// Is this one item still claimable? Repeats `graph::ready`'s rules inside the claiming
@@ -150,11 +164,14 @@ impl Store {
         if ttl_ms <= 0 {
             return rule("a claim must last longer than zero");
         }
+        let start = Instant::now();
         for c in self.ready_first(now, first)? {
-            if id.is_some_and(|id| id != c.id) {
+            // While this goes down the list, other agents take what is next on it. Each claim
+            // waits for them, so without looking first it could stay behind them for a minute.
+            if id.is_some_and(|id| id != c.id) || self.taken(&c.id, later(now, start))? {
                 continue;
             }
-            let claim = Claim {
+            let mut claim = Claim {
                 item: c.id,
                 actor: actor.into(),
                 token: format!("{:016x}{:016x}", rand()?, rand()?),
@@ -162,6 +179,8 @@ impl Store {
             };
             // Only one process can insert the row, or take over an expired one.
             let won = self.local.tx(|db| {
+                let now = later(now, start);
+                claim.expires_at = now.saturating_add(ttl_ms);
                 db.query(
                     "INSERT INTO claim(item_id, actor, token, expires_at) VALUES(?,?,?,?)
                      ON CONFLICT(item_id) DO UPDATE SET actor = excluded.actor, token = excluded.token, expires_at = excluded.expires_at
@@ -184,6 +203,7 @@ impl Store {
                 if !still_ready(db, &i)? {
                     return Ok(None);
                 }
+                let now = later(now, start);
                 match apply(db, &i.id, Action::Claim, now, actor, &json!({})) {
                     Err(StoreError::Illegal(_)) => Ok(None),
                     r => r.map(Some),
@@ -200,6 +220,14 @@ impl Store {
         }
         Ok(None)
     }
+    /// Has someone taken or ended this since the list was read? Only reads, so it waits for nobody.
+    fn taken(&self, id: &str, now: i64) -> Result<bool> {
+        let live = self.local.query(
+            "SELECT 1 FROM claim WHERE item_id = ? AND expires_at > ?",
+            &[id.into(), now.into()],
+        )?;
+        Ok(!live.is_empty() || !matches!(self.item(id)?.state, State::Open | State::InProgress))
+    }
     fn drop_lease(&self, id: &str, token: &str) -> Result<()> {
         self.local
             .tx(|db| {
@@ -212,10 +240,14 @@ impl Store {
     }
     /// Extend a live lease. Returns the new expiry.
     pub fn renew(&self, id: &str, token: &str, now: i64, ttl_ms: i64) -> Result<i64> {
+        let start = Instant::now();
         let r = self.local.tx(|db| {
+            // Nobody took it over while this waited, or the row would hold another token. So it
+            // is still ours, if it was when the caller asked.
+            let until = later(now, start).saturating_add(ttl_ms);
             db.query(
                 "UPDATE claim SET expires_at = max(expires_at, ?) WHERE item_id = ? AND token = ? AND expires_at > ? RETURNING expires_at",
-                &[(now + ttl_ms).into(), id.into(), token.into(), now.into()],
+                &[until.into(), id.into(), token.into(), now.into()],
             )
         })?;
         match r.first() {
