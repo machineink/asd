@@ -22,6 +22,7 @@ checks = [
   { run = "./scripts/e2e.sh", timeout = "20m" },
   { ask = "Does the email read well?" },              # a person answers
   # { knowledge = "knowledge" },                      # an akb bundle must have no errors
+  # { metric = "p1-fix-time" },                       # an SLO must not be missed; asd guide service-levels
 ]
 
 # What does an agent do next? Small enough to finish and verify in one sitting.
