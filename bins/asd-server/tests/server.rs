@@ -9,6 +9,10 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpStream},
     process::Command,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
     time::{Duration, Instant},
 };
 
@@ -451,12 +455,15 @@ fn a_replaced_database_is_opened_again() {
 fn reading_and_writing_at_once() {
     let site = start();
     let path = site.dir.path().to_path_buf();
+    // Writing goes on until enough was asked, so that the two overlap however fast either is.
+    let asked = Arc::new(AtomicUsize::new(0));
     let writers: Vec<_> = (0..8)
         .map(|_| {
-            let path = path.clone();
+            let (path, asked) = (path.clone(), asked.clone());
             std::thread::spawn(move || {
                 let p = Project::open(&path, "agent:w".into()).unwrap();
-                (0..63)
+                (0..)
+                    .take_while(|n| *n < 63 || asked.load(Relaxed) < 12)
                     .map(|_| {
                         let t = Instant::now();
                         add(&p.store, Kind::Bug, None, "b");
@@ -466,12 +473,11 @@ fn reading_and_writing_at_once() {
             })
         })
         .collect();
-    let mut asked = 0;
     while !writers.iter().all(std::thread::JoinHandle::is_finished) {
         for p in ["/api/v1/overview", "/api/v1/agents", "/metrics"] {
             let r = site.get(p);
             assert_eq!(r.status, 200, "{}", r.body);
-            asked += 1;
+            asked.fetch_add(1, Relaxed);
         }
     }
     let mut took: Vec<Duration> = writers
@@ -480,11 +486,15 @@ fn reading_and_writing_at_once() {
         .collect();
     took.sort_unstable();
     let p95 = took[took.len() * 95 / 100];
-    println!("{} writes, p95 {p95:?}; {asked} requests", took.len());
-    assert!(asked > 3);
+    println!(
+        "{} writes, p95 {p95:?}; {} requests",
+        took.len(),
+        asked.load(Relaxed)
+    );
     // A debug build on a busy machine is slower than what people run.
     let limit = if cfg!(debug_assertions) { 2_000 } else { 250 };
     assert!(p95 < Duration::from_millis(limit), "{p95:?}");
     let n = site.get("/api/v1/quality").json()["open_bugs"]["P1"].clone();
-    assert_eq!(n, 504);
+    assert!(took.len() >= 504);
+    assert_eq!(n, took.len());
 }
