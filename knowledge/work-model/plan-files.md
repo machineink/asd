@@ -2,7 +2,7 @@
 type: Domain Concept
 id: plan-files
 title: Plan files
-description: A TOML or JSON file that `asd plan apply` turns into a tree of items, all or nothing. Applying it again updates them.
+description: A TOML, YAML or JSON file that `asd plan apply` turns into a tree of items, all or nothing. Applying it again updates them.
 tags:
   - work-model
   - planning
@@ -62,7 +62,12 @@ prints the format as JSON Schema. [^s1]
 - `blocked_by` takes a key from the same file or an existing ID.
 - Campaigns, missions and goals start as drafts. A person runs `asd approve` on the top one.
 - An agent cannot use a file to change an approved goal. Adding a check sends the goal back to draft.
-- JSON works too, and `-` reads stdin. [^s2]
+- YAML (`.yaml`, `.yml`) and JSON (`.json`) work too; other names are read as TOML. YAML is
+  read as YAML 1.2, so `title: no` stays the text "no"; duplicate keys and multiple documents are
+  refused.
+- `-` reads stdin and tells the format from its first line: `{` is JSON, `key:` or `---` is YAML,
+  and anything else is TOML.
+- `asd plan new` and `asd plan export` take `--format toml|yaml|json`, or follow the file name. [^s2]
 
 [^s1]: https://github.com/machineink/asd/blob/main/crates/ops/src/manifest.rs
 [^s2]: https://github.com/machineink/asd/blob/main/crates/store/src/manifest.rs

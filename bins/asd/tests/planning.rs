@@ -172,8 +172,8 @@ fn exported_work_applies_without_changes() {
     );
     let a = id(&run("task new A --priority 0 --parent", &[&g]));
     let b = id(&run("task new B --parent", &[&g, "--blocked-by", &a]));
-    for root in [&c, &m, &g, &b] {
-        let f = format!("{root}.toml");
+    for (root, ext) in [(&c, "toml"), (&m, "yaml"), (&g, "json"), (&b, "yml")] {
+        let f = format!("{root}.{ext}");
         run("plan export", &[root, "--out", &f]);
         let v = run("plan diff", &[&f]);
         assert!(changes(&v).iter().all(|c| c.ends_with(" same")), "{v}");
@@ -188,6 +188,18 @@ fn exported_work_applies_without_changes() {
     let text = String::from_utf8(o.stdout).unwrap();
     assert!(text.contains("plan = \"reset\""), "{text}");
     assert!(text.contains("blocked_by = [\"a\"]"), "{text}");
+    let o = asd(
+        d.path(),
+        &["plan", "export", &id(&v["items"][0]), "--format", "yaml"],
+    );
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert!(text.contains("plan: reset"), "{text}");
+    // A format that contradicts the file name is a mistake.
+    let e = fails(
+        d.path(),
+        &["plan", "export", &c, "--out", "x.toml", "--format", "yaml"],
+    );
+    assert_eq!(e.0, 4, "{}", e.1);
 }
 #[test]
 fn the_example_works_and_planning_mode_shows_it() {
@@ -210,6 +222,83 @@ fn the_example_works_and_planning_mode_shows_it() {
     let s = ok(d.path(), &["plan", "schema"]);
     assert_eq!(s["additionalProperties"], false);
 }
+const PLAN_YAML: &str = "
+# The same plan as PLAN, in YAML.
+asd: 1
+plan: reset
+missions:
+  - key: m
+    title: Password reset
+    goals:
+      - key: g
+        title: Reset works
+        checks: ['true', {ask: Does the email read well?}]
+        tasks:
+          - {key: a, title: Token table}
+          - key: b
+            title: Email
+            blocked_by: [a]
+";
+#[test]
+fn yaml_is_the_same_plan_as_toml() {
+    let d = project();
+    save(&d, "p.yaml", PLAN_YAML);
+    save(&d, "p.yml", PLAN_YAML);
+    save(&d, "p.toml", PLAN);
+    let v = ok(d.path(), &["plan", "diff", "p.yaml"]);
+    assert_eq!(changes(&v), ["m new", "g new", "a new", "b new"]);
+    ok(d.path(), &["plan", "apply", "p.yaml"]);
+    // Same name and keys: the other files change nothing.
+    for f in ["p.toml", "p.yml"] {
+        let v = ok(d.path(), &["plan", "diff", f]);
+        assert_eq!(changes(&v), ["m same", "g same", "a same", "b same"], "{f}");
+    }
+    // Errors name the file, and nothing is saved.
+    for (why, text) in [
+        (
+            "duplicate key",
+            PLAN_YAML.replace("plan: reset", "plan: reset\nplan: other"),
+        ),
+        ("typo", PLAN_YAML.replace("title: Email", "titel: Email")),
+        (
+            "tabs",
+            PLAN_YAML.replace("    title: Password", "\ttitle: Password"),
+        ),
+    ] {
+        save(&d, "bad.yaml", &text);
+        assert_eq!(
+            fails(d.path(), &["plan", "apply", "bad.yaml"]).0,
+            1,
+            "{why}"
+        );
+        let v = json(&asd(d.path(), &["plan", "apply", "bad.yaml"]));
+        let message = v["error"]["message"].as_str().unwrap();
+        assert!(message.starts_with("bad.yaml: "), "{why}: {message}");
+    }
+    assert_eq!(ok(d.path(), &["status"])["items"], 4);
+}
+#[test]
+fn the_example_comes_in_every_format() {
+    let d = project();
+    for (f, want) in [
+        ("p.yaml", "asd: 1"),
+        ("p.json", "\"asd\": 1"),
+        ("p.toml", "asd = 1"),
+    ] {
+        ok(d.path(), &["plan", "new", f]);
+        let text = std::fs::read_to_string(d.path().join(f)).unwrap();
+        assert!(text.contains(want), "{f}: {text}");
+        let v = ok(d.path(), &["plan", "diff", f]);
+        assert_eq!(v["items"].as_array().unwrap().len(), 4, "{f}");
+    }
+    let o = asd(d.path(), &["plan", "new", "--format", "yaml"]);
+    assert!(
+        String::from_utf8(o.stdout)
+            .unwrap()
+            .contains("plan: password-reset")
+    );
+    assert_eq!(fails(d.path(), &["plan", "new", "--format", "xml"]).0, 4);
+}
 #[test]
 fn json_and_stdin_work_too() {
     use std::{io::Write, process::Stdio};
@@ -219,7 +308,8 @@ fn json_and_stdin_work_too() {
     let v = ok(d.path(), &["plan", "diff", "p.json"]);
     assert_eq!(changes(&v), ["m new"]);
     let toml = "asd = 1\nplan = 'j'\n[[missions]]\nkey = 'm'\ntitle = 'M'\n";
-    for text in [json, toml] {
+    let yaml = "# a comment first\nasd: 1\nplan: j\nmissions:\n  - key: m\n    title: M\n";
+    for text in [json, toml, yaml] {
         let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_asd"))
             .args(["plan", "apply", "-"])
             .current_dir(d.path())

@@ -1,0 +1,35 @@
+# A plan for asd. Preview it with `asd plan diff FILE`, then create it with `asd plan apply FILE`.
+# Apply again after editing: items with the same key are updated, never duplicated.
+# `asd plan schema` prints the format as JSON Schema.
+
+asd: 1                       # format version
+plan: password-reset         # name of this plan; keep it when you edit
+
+# What will we deliver?
+missions:
+  - key: reset               # any short name, unique in this file; keep it when you edit
+    title: Self-service password reset
+    body: |
+      Why it matters, what is in scope, and what is not.
+
+    # What must be true? Each goal needs at least one check.
+    goals:
+      - key: works
+        title: Reset works end to end
+        checks:
+          - cargo test -p auth reset                  # must exit 0; never run by a shell
+          - run: ./scripts/e2e.sh
+            timeout: 20m
+          - ask: Does the email read well?            # a person answers
+          # - knowledge: knowledge                    # an akb bundle must have no errors
+
+        # What does an agent do next? Small enough to finish and verify in one sitting.
+        tasks:
+          - key: table
+            title: Add the token table
+            body: Files to change, and how to tell it worked.
+
+          - key: email
+            title: Send the email
+            blocked_by: [table]      # keys from this file, or IDs
+            priority: 1              # 0 (critical) to 4 (backlog); 2 if left out

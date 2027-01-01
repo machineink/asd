@@ -110,8 +110,9 @@ Never put a secret or anything private in a lesson: it is as public as the repos
         "plans",
         "Creating and changing many items with one file",
         "\
-A plan file holds campaigns, missions, goals with checks, and tasks, in TOML or JSON.
-`asd plan new` prints an example, and `asd plan schema` the exact format.
+A plan file holds campaigns, missions, goals with checks, and tasks, in TOML, YAML or JSON.
+`asd plan new` prints an example (`asd plan new plan.yaml` for YAML), and `asd plan schema` the
+exact format.
 
   asd plan diff FILE     what would change, and every command to trust; saves nothing
   asd plan apply FILE    all of it, or nothing

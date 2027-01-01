@@ -1,6 +1,6 @@
 //! Planning: init, new, plan manifests, edit, approve, accept.
 
-use crate::manifest::{self, Check, Manifest};
+use crate::manifest::{self, Check, Format, Manifest};
 use crate::project::{self, Config, Project, now};
 use crate::view::item_json;
 use crate::{Fail, Out, Reply, emit, line};
@@ -174,16 +174,33 @@ pub fn create(p: &Project, kind: Kind, n: New, x: Extra) -> Out {
     })
 }
 
-/// Read a manifest from a file. Its name says whether it is JSON or TOML.
+/// Read a manifest from a file. `.json`, `.yaml` or `.yml` say the format; anything else is TOML.
 pub fn read(file: &Path) -> Result<Manifest, Fail> {
     let name = file.display();
     let text = std::fs::read_to_string(file).map_err(|e| Fail::io(format!("{name}: {e}")))?;
-    let json = file.extension().is_some_and(|e| e == "json");
-    Manifest::parse(&text, json, &name.to_string())
+    let format = Format::of(file).unwrap_or(Format::Toml);
+    Manifest::parse(&text, format, &name.to_string())
 }
-/// Read a manifest that has no name: JSON starts with a brace, and anything else is TOML.
+/// Read a manifest that has no name, guessing its format from how it starts.
 pub fn parse(text: &str) -> Result<Manifest, Fail> {
-    Manifest::parse(text, text.trim_start().starts_with('{'), "stdin")
+    Manifest::parse(text, Format::sniff(text), "stdin")
+}
+
+/// The format to write: as asked, else as the file name says, else TOML.
+pub fn format_for(asked: Option<&str>, file: Option<&Path>) -> Result<Format, Fail> {
+    let named = file.and_then(Format::of);
+    let Some(a) = asked else {
+        return Ok(named.unwrap_or(Format::Toml));
+    };
+    let f = Format::parse(a)?;
+    if let Some(n) = named.filter(|n| *n != f) {
+        return Err(Fail::usage(format!(
+            "--format {} does not match the file name, which says {}",
+            f.as_str(),
+            n.as_str()
+        )));
+    }
+    Ok(f)
 }
 
 /// Write to a file that must not exist yet, or give the text back.
@@ -201,8 +218,16 @@ pub(crate) fn write_new(file: Option<&Path>, text: &str) -> Out {
     emit(&json!({"file": f}), || format!("Wrote {}", f.display()))
 }
 
-pub fn template(file: Option<&Path>) -> Out {
-    write_new(file, manifest::TEMPLATE)
+pub fn template(file: Option<&Path>, format: Format) -> Out {
+    match format {
+        Format::Toml => write_new(file, manifest::TEMPLATE),
+        Format::Yaml => write_new(file, manifest::TEMPLATE_YAML),
+        // JSON has no comments, so the example is the plan alone.
+        Format::Json => {
+            let m = Manifest::parse(manifest::TEMPLATE, Format::Toml, "the example")?;
+            write_new(file, &m.render(Format::Json)?)
+        }
+    }
 }
 
 /// Apply a manifest, or with `preview` show what applying it would do.
@@ -313,7 +338,7 @@ fn depth(all: &[Entry], e: &Entry) -> usize {
 }
 
 /// Write existing work as a manifest, to edit and apply again.
-pub fn export(p: &Project, id: &str, file: Option<&Path>) -> Out {
+pub fn export(p: &Project, id: &str, file: Option<&Path>, format: Format) -> Out {
     let tree: Vec<Item> = p.store.subtree(id)?;
     let root = &tree[0];
     if root.state.is_done() {
@@ -393,8 +418,7 @@ pub fn export(p: &Project, id: &str, file: Option<&Path>) -> Out {
         Kind::Goal => out.goals = vec![goal(root)?],
         _ => out.tasks = vec![task(root)],
     }
-    let text = toml::to_string_pretty(&out).map_err(|e| Fail::io(e.to_string()))?;
-    write_new(file, &text)
+    write_new(file, &out.render(format)?)
 }
 
 pub fn edit(p: &Project, id: &str, e: &Edit) -> Out {

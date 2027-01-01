@@ -242,7 +242,7 @@ Smaller commands complete the set: `asd edit`, `list`, `dep add`, `resume`, `can
 
 ### Plan files
 
-A plan file holds a whole plan in TOML or JSON: campaigns, missions, goals with checks, and tasks, nested as they belong. It has a plan name, and each item has a key.
+A plan file holds a whole plan in TOML, YAML or JSON: campaigns, missions, goals with checks, and tasks, nested as they belong. It has a plan name, and each item has a key.
 
 - **Applying again updates.** The name and keys identify items, so an edited file changes them and never creates duplicates. Everything is saved, or nothing.
 - **Nothing is removed.** Items and checks missing from the file are reported and kept, so an agent cannot lower the bar for a goal by leaving out a check.

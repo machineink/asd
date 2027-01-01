@@ -1,4 +1,4 @@
-//! The plan manifest: one TOML or JSON file that holds a whole plan.
+//! The plan manifest: one TOML, YAML or JSON file that holds a whole plan.
 
 use crate::Fail;
 use crate::plan::{argv, knowledge_check};
@@ -8,9 +8,74 @@ use asd_core::model::Kind;
 use asd_store::{Edit, Entry};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 /// A commented example, printed by `asd plan new`.
 pub const TEMPLATE: &str = include_str!("plan-template.toml");
+/// The same example in YAML. A test proves both hold the same plan.
+pub const TEMPLATE_YAML: &str = include_str!("plan-template.yaml");
+
+/// How a plan file is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    Toml,
+    Yaml,
+    Json,
+}
+
+impl Format {
+    /// Parse a `--format` value.
+    pub fn parse(s: &str) -> Result<Format, Fail> {
+        match s.to_ascii_lowercase().as_str() {
+            "toml" => Ok(Format::Toml),
+            "yaml" | "yml" => Ok(Format::Yaml),
+            "json" => Ok(Format::Json),
+            _ => Err(Fail::usage(format!(
+                "unknown plan format {s:?}; use toml, yaml or json"
+            ))),
+        }
+    }
+    /// The format a file name says, if it says one.
+    pub fn of(file: &Path) -> Option<Format> {
+        let ext = file.extension()?.to_str()?.to_ascii_lowercase();
+        match ext.as_str() {
+            "toml" => Some(Format::Toml),
+            "yaml" | "yml" => Some(Format::Yaml),
+            "json" => Some(Format::Json),
+            _ => None,
+        }
+    }
+    /// Guess the format of text with no name. JSON starts with a brace. TOML sets its keys with
+    /// `=`, or opens a `[table]`; YAML uses `key:`, `---` or a `- ` list. The first line that
+    /// is not blank or a comment decides, and TOML wins when it is unclear.
+    pub fn sniff(text: &str) -> Format {
+        let first = text
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty() && !l.starts_with('#'))
+            .unwrap_or_default();
+        if first.starts_with('{') {
+            return Format::Json;
+        }
+        if first.starts_with('[') {
+            return Format::Toml;
+        }
+        let yaml = first == "---"
+            || first.starts_with("- ")
+            || first
+                .find(':')
+                .is_some_and(|c| first.find('=').is_none_or(|e| c < e));
+        if yaml { Format::Yaml } else { Format::Toml }
+    }
+    /// Name used in messages and `--format`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Format::Toml => "toml",
+            Format::Yaml => "yaml",
+            Format::Json => "json",
+        }
+    }
+}
 /// The format version this build reads and writes.
 pub const VERSION: u32 = 1;
 
@@ -340,16 +405,26 @@ fn under(key: &str, stated: &Option<String>, above: Option<&str>) -> Result<Opti
 }
 
 impl Manifest {
-    /// Parse TOML or JSON. `source` names it in errors.
-    pub fn parse(text: &str, json: bool, source: &str) -> Result<Manifest, Fail> {
+    /// Parse TOML, YAML or JSON. `source` names it in errors.
+    pub fn parse(text: &str, format: Format, source: &str) -> Result<Manifest, Fail> {
         let bad = |e: String| {
             Fail::rule(format!("{source}: {}", e.trim()))
                 .hint("asd plan new prints an example, and asd plan schema the format")
         };
-        let m: Manifest = if json {
-            serde_json::from_str(text).map_err(|e| bad(e.to_string()))?
-        } else {
-            toml::from_str(text).map_err(|e| bad(e.to_string()))?
+        let m: Manifest = match format {
+            Format::Json => serde_json::from_str(text).map_err(|e| bad(e.to_string()))?,
+            Format::Toml => toml::from_str(text).map_err(|e| bad(e.to_string()))?,
+            // One document only, duplicate keys refused, and aliases within a budget.
+            Format::Yaml => serde_saphyr::from_str(text).map_err(|e| {
+                let e = e.to_string();
+                // The library's own advice is about its API, not about the file.
+                let e = e.replace(", set DuplicateKeyPolicy in Options if acceptable", "");
+                let e = e.replace(
+                    "; use from_str_multiple or from_str_multiple_with_options",
+                    "",
+                );
+                bad(e)
+            })?,
         };
         if m.asd != VERSION {
             return Err(bad(format!(
@@ -383,6 +458,17 @@ impl Manifest {
         }
         Ok(out)
     }
+    /// Write the manifest in a format.
+    pub fn render(&self, format: Format) -> Result<String, Fail> {
+        let io = |e: String| Fail::io(format!("writing the plan as {}: {e}", format.as_str()));
+        match format {
+            Format::Toml => toml::to_string_pretty(self).map_err(|e| io(e.to_string())),
+            Format::Yaml => serde_saphyr::to_string(self).map_err(|e| io(e.to_string())),
+            Format::Json => serde_json::to_string_pretty(self)
+                .map(|s| s + "\n")
+                .map_err(|e| io(e.to_string())),
+        }
+    }
     /// JSON Schema of the format.
     pub fn schema() -> serde_json::Value {
         serde_json::json!(schemars::schema_for!(Manifest))
@@ -403,4 +489,62 @@ fn task(t: &Task, above: Option<&str>, out: &mut Vec<Entry>) -> Result<(), Fail>
     let parent = under(&t.key, &t.parent, above)?;
     out.push(entry!(Kind::Task, t, parent, vec![]));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn value(text: &str, f: Format) -> serde_json::Value {
+        serde_json::to_value(Manifest::parse(text, f, "test").unwrap()).unwrap()
+    }
+    #[test]
+    fn the_yaml_example_is_the_toml_example() {
+        let toml = value(TEMPLATE, Format::Toml);
+        assert_eq!(value(TEMPLATE_YAML, Format::Yaml), toml);
+        // Every format writes a plan that reads back the same.
+        let m = Manifest::parse(TEMPLATE, Format::Toml, "test").unwrap();
+        for f in [Format::Toml, Format::Yaml, Format::Json] {
+            assert_eq!(value(&m.render(f).unwrap(), f), toml, "{f:?}");
+        }
+    }
+    #[test]
+    fn text_without_a_name_is_recognised() {
+        for (text, want) in [
+            ("{\"asd\": 1}", Format::Json),
+            ("asd = 1\nplan = 'x'", Format::Toml),
+            ("# comment\n\n[[missions]]", Format::Toml),
+            ("plan = \"a:b\"", Format::Toml),
+            ("asd: 1\nplan: x", Format::Yaml),
+            ("# comment\nasd: 1", Format::Yaml),
+            ("---\nasd: 1", Format::Yaml),
+            ("title: a = b", Format::Yaml),
+            ("", Format::Toml),
+            (TEMPLATE, Format::Toml),
+            (TEMPLATE_YAML, Format::Yaml),
+        ] {
+            assert_eq!(Format::sniff(text), want, "{text:?}");
+        }
+    }
+    #[test]
+    fn yaml_is_read_strictly() {
+        let ok = "asd: 1\nplan: p\nmissions:\n  - key: m\n    title: no\n";
+        let m = Manifest::parse(ok, Format::Yaml, "t").unwrap();
+        // YAML 1.2: a bare `no` is text, not false.
+        assert_eq!(m.missions[0].title, "no");
+        for (why, text) in [
+            ("duplicate key", "asd: 1\nplan: p\nplan: q\n"),
+            (
+                "unknown field",
+                "asd: 1\nplan: p\nmissions:\n  - key: m\n    titel: x\n",
+            ),
+            ("two documents", "asd: 1\nplan: p\n---\nasd: 1\nplan: q\n"),
+            ("version as text", "asd: '1'\nplan: p\n"),
+            ("newer version", "asd: 2\nplan: p\n"),
+        ] {
+            let e = Manifest::parse(text, Format::Yaml, "p.yaml").unwrap_err();
+            assert_eq!(e.exit, crate::exit::VALIDATION, "{why}");
+            assert!(e.message.starts_with("p.yaml: "), "{why}: {}", e.message);
+            assert!(!e.message.contains("Options"), "{why}: {}", e.message);
+        }
+    }
 }

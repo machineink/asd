@@ -92,6 +92,9 @@ pub enum MakeBug {
     },
 }
 
+/// Formats a plan file can be written in.
+const PLAN_FORMATS: [&str; 4] = ["toml", "yaml", "yml", "json"];
+
 /// Plan files.
 #[derive(Debug, Subcommand)]
 pub enum PlanCmd {
@@ -99,15 +102,18 @@ pub enum PlanCmd {
     New {
         /// File to write. It must not exist yet. Default: stdout.
         file: Option<PathBuf>,
+        /// toml, yaml or json. Default: from the file name, else toml.
+        #[arg(long, value_name = "FORMAT", value_parser = PLAN_FORMATS)]
+        format: Option<String>,
     },
     /// Show what applying a plan file would do, without saving anything.
     Diff {
-        /// TOML or JSON file, or - for stdin.
+        /// TOML, YAML or JSON file, or - for stdin.
         file: PathBuf,
     },
     /// Create or update every item in a plan file, or none of them. Never removes anything.
     Apply {
-        /// TOML or JSON file, or - for stdin.
+        /// TOML, YAML or JSON file, or - for stdin.
         file: PathBuf,
     },
     /// Write unfinished work as a plan file, to edit and apply again.
@@ -117,6 +123,9 @@ pub enum PlanCmd {
         /// File to write. It must not exist yet. Default: stdout.
         #[arg(long, value_name = "FILE")]
         out: Option<PathBuf>,
+        /// toml, yaml or json. Default: from the file name, else toml.
+        #[arg(long, value_name = "FORMAT", value_parser = PLAN_FORMATS)]
+        format: Option<String>,
     },
     /// Print the plan file format as JSON Schema.
     Schema,
@@ -351,7 +360,7 @@ pub enum Command {
     /// What is broken.
     #[command(subcommand)]
     Bug(MakeBug),
-    /// Plan files: a whole plan in one TOML or JSON file.
+    /// Plan files: a whole plan in one TOML, YAML or JSON file.
     #[command(subcommand)]
     Plan(PlanCmd),
     /// Dependencies between items.

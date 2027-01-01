@@ -55,6 +55,7 @@ instructions.
 
 1. Read enough of the repository to know what exists and how it is tested.
 2. Write a plan file like the example below. Reuse work that is already planned; do not repeat it.
+   YAML (plan.yaml) and JSON work too; `asd plan new plan.yaml` prints the example in YAML.
 3. Give each goal a check that fails today and passes only when the goal is true. Prefer commands.
    Use `ask` only for what a command cannot judge.
 4. Make each task small enough to finish and verify in one sitting. Say which files and how to

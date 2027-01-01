@@ -155,7 +155,10 @@ fn run(cli: Cli) -> Out {
             };
             return json_text(&v);
         }
-        Command::Plan(PlanCmd::New { file }) => return plan::template(file.as_deref()),
+        Command::Plan(PlanCmd::New { file, format }) => {
+            let f = plan::format_for(format.as_deref(), file.as_deref())?;
+            return plan::template(file.as_deref(), f);
+        }
         Command::Plan(PlanCmd::Schema) => {
             let v = manifest::Manifest::schema();
             return json_text(&v);
@@ -212,7 +215,10 @@ fn run(cli: Cli) -> Out {
             PlanCmd::New { .. } | PlanCmd::Schema => Ok(Reply::none()),
             PlanCmd::Diff { file } => plan::apply(&p, &plan_file(&file)?, true),
             PlanCmd::Apply { file } => plan::apply(&p, &plan_file(&file)?, false),
-            PlanCmd::Export { id, out } => plan::export(&p, &id, out.as_deref()),
+            PlanCmd::Export { id, out, format } => {
+                let f = plan::format_for(format.as_deref(), out.as_deref())?;
+                plan::export(&p, &id, out.as_deref(), f)
+            }
         },
         Command::Dep(DepCmd::Add { blocker, blocks }) => {
             p.store.add_block(&blocker, &blocks, now(), &p.actor)?;

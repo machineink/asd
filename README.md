@@ -128,7 +128,7 @@ asd approve m-cwbr1          # a person opens it
 - **Nothing is removed.** Items and checks missing from the file are reported and kept. Use `asd cancel` to drop an item.
 - **Approval still counts.** An agent cannot use a file to change an approved goal. Adding a check sends the goal back to a person.
 - **Work that already exists** becomes a file with `asd plan export ID`.
-- **JSON works too**, and `-` reads stdin. `asd plan schema` prints the format as JSON Schema.
+- **YAML and JSON work too.** `.yaml`, `.yml` and `.json` files are read as such; `-` reads stdin and tells the format from how it starts. `asd plan new plan.yaml` prints the example in YAML, and `asd plan export ID --format yaml` writes one. `asd plan schema` prints the format as JSON Schema.
 
 To have an agent write the plan, start it with `asd prime --mode plan`. That tells it how to plan, shows the format and lists what is already planned. It builds later with plain `asd prime`.
 
