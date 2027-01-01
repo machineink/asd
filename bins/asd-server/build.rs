@@ -33,6 +33,13 @@ fn main() {
     let mut files = vec![];
     walk(&dist, &dist, &mut files);
     files.sort();
+    // A release must not go out without it.
+    println!("cargo:rerun-if-env-changed=ASD_WEB");
+    let there = files.iter().any(|f| f.0 == "/index.html");
+    assert!(
+        there || env::var("ASD_WEB").as_deref() != Ok("required"),
+        "ASD_WEB=required, but web/dist is empty: run npm ci && npm run build in web"
+    );
     let mut code = String::from("&[\n");
     for (name, path) in files {
         if let Some(k) = kind(&name) {

@@ -67,7 +67,9 @@ export function App() {
       </main>
       <footer>
         <span>This view only reads. People decide at a terminal, and agents work through the command line.</span>
-        <Scheme />
+        <span>
+          <a href="/licenses.txt">Licences</a> <Scheme />
+        </span>
       </footer>
     </div>
   );

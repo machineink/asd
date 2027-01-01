@@ -1,0 +1,14 @@
+name: build the web view
+description: Builds web/dist, which asd-server compiles in.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+    - shell: bash
+      working-directory: web
+      run: |
+        npm ci --no-audit --no-fund
+        npm run build

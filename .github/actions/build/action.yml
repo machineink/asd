@@ -1,12 +1,12 @@
 name: build asd
-description: Builds the release binary for one target. Linux builds are static (musl).
+description: Builds both release binaries for one target, with the web view from the artifact `web`. Linux builds are static (musl).
 inputs:
   target:
     description: Rust target.
     required: true
 outputs:
   bin-dir:
-    description: Folder that holds the binary.
+    description: Folder that holds the binaries.
     value: target/${{ inputs.target }}/release
 runs:
   using: composite
@@ -26,16 +26,22 @@ runs:
           echo "CFLAGS_$t=-g0 -I$RUNNER_TEMP/musl/include"
           echo "RUSTFLAGS=-L native=$RUNNER_TEMP/musl/lib"
         } >> "$GITHUB_ENV"
+    - uses: actions/download-artifact@v8
+      with:
+        name: web
+        path: web/dist
     - shell: bash
       env:
         TARGET: ${{ inputs.target }}
-      run: cargo build --release --locked --target "$TARGET" -p asd
-    - name: The Linux binary is statically linked
+        ASD_WEB: required
+      run: cargo build --release --locked --target "$TARGET" -p asd -p asd-server
+    - name: The Linux binaries are statically linked
       if: contains(inputs.target, 'linux-musl')
       shell: bash
       env:
         TARGET: ${{ inputs.target }}
       run: |
-        f=target/$TARGET/release/asd
-        file "$f"
-        file "$f" | grep -Eq 'statically linked|static-pie linked'
+        for f in target/$TARGET/release/asd target/$TARGET/release/asd-server; do
+          file "$f"
+          file "$f" | grep -Eq 'statically linked|static-pie linked'
+        done

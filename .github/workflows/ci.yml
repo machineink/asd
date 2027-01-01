@@ -34,9 +34,10 @@ jobs:
       - run: cargo test --workspace
       - name: The SQLite engine stays usable
         run: |
-          cargo clippy -p asd-store -p asd --no-default-features --features sqlite --all-targets -- -D warnings
+          cargo clippy -p asd-store -p asd -p asd-server --no-default-features --features sqlite --all-targets -- -D warnings
           cargo test -p asd-store --no-default-features --features sqlite
           cargo test -p asd --no-default-features --features sqlite
+          cargo test -p asd-server --no-default-features --features sqlite
 
   wasm:
     runs-on: ubuntu-24.04
@@ -63,6 +64,29 @@ jobs:
       - run: cargo build -p asd
       - name: Issues survive the trip through bd in both directions
         run: scripts/beads-interop.sh
+
+  web:
+    name: web (Chromium and WebKit)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/web
+      - run: cargo build -p asd -p asd-server
+        env:
+          ASD_WEB: required
+      - run: npm audit --audit-level=high
+        working-directory: web
+      - run: npx playwright install --with-deps chromium webkit
+        working-directory: web
+      - run: npm test
+        working-directory: web
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: web/playwright-report
 
   telemetry:
     name: telemetry (a real collector and Prometheus)

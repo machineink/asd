@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Take an installed asd through a whole mission: plan, approve, claim, check, close, accept.
 
-    scripts/install-test.py [path/to/asd] [expected-version]     # default: asd on PATH
+    scripts/install-test.py [path/to/asd] [expected-version] [path/to/asd-server]
+
+The default is the asd on PATH. With asd-server, its web view, API and metrics must answer too.
 
 A person's steps run at a real (pseudo) terminal, as they must.
 """
@@ -16,12 +18,14 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 
 found = shutil.which(sys.argv[1] if len(sys.argv) > 1 else "asd")
 if not found:
     sys.exit("asd was not found")
 # Not realpath: a package manager's link is part of what is being tested.
 ASD = os.path.abspath(found)
+SERVER = os.path.abspath(sys.argv[3]) if len(sys.argv) > 3 else None
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("ASD_")}
 PLAN = """
 asd = 1
@@ -70,6 +74,27 @@ def person(*args, answer):
         sys.exit(f"asd {' '.join(args)} failed:\n{out.decode(errors='replace')}")
 
 
+def serve(path):
+    """Start the server on this project, read a little of everything, and stop it."""
+    p = subprocess.Popen([path, "--port", "0"], env=ENV, stdout=subprocess.PIPE, text=True)
+    try:
+        url = re.search(r"http://[0-9.:]+", p.stdout.readline())[0]
+        # Never through a proxy: it is this machine.
+        ask = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        get = lambda at: ask.open(url + at, timeout=10).read().decode()
+        assert json.loads(get("/healthz"))["ok"]
+        assert "asd_items{" in get("/metrics")
+        assert json.loads(get("/api/v1/overview"))["done"][0]["title"] == "Install test"
+        page = get("/")
+        assert '<div id="root">' in page, page
+        for asset in re.findall(r'(?:src|href)="(/assets/[^"]+)"', page):
+            assert len(get(asset)) > 1000, asset
+    finally:
+        p.terminate()
+        assert p.wait(10) == 0
+    print(f"{path}: the web view, the API and metrics work")
+
+
 def git(*args):
     subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *args], check=True)
 
@@ -105,5 +130,7 @@ with tempfile.TemporaryDirectory() as d:
     assert "The check looks at the top folder" in p.stdout, p
     assert os.path.exists(f"knowledge/memories/mission-{mission}.md")
     assert agent("doctor")["ok"]
+    if len(sys.argv) > 3:
+        serve(SERVER)
     os.chdir("/")
 print(f"{ASD} {version['version']} ({version['engine']}): plan, approve, claim, check, learn, close and accept all work")

@@ -98,6 +98,10 @@ footer {
   color: var(--soft);
   font-size: 0.9375rem;
 }
+.page footer a {
+  color: var(--link);
+  margin-right: 1.25rem;
+}
 .page footer button {
   color: var(--link);
   font-size: inherit;

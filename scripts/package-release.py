@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Package a release binary into asd-<version>-<target>.tar.gz.
+"""Package the release binaries into asd-<version>-<target>.tar.gz.
 
     scripts/package-release.py <version> <target> <bin-dir> <out-dir>
 
-The archive has one top-level directory, asd-<version>-<target>/, holding asd, LICENSE, NOTICE and
+The archive has one top-level directory, asd-<version>-<target>/, holding asd, asd-server, LICENSE, NOTICE and
 README.md. Entries are sorted, owned by 0:0 and stamped with SOURCE_DATE_EPOCH (default 0), and the
-gzip header carries no name or timestamp, so the same binary always gives the same archive. Prints
+gzip header carries no name or timestamp, so the same binaries always give the same archive. Prints
 the archive path.
 """
 
@@ -17,7 +17,7 @@ import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BINARIES = ["asd"]
+BINARIES = ["asd", "asd-server"]
 DOCS = ["LICENSE", "NOTICE", "README.md"]
 
 
