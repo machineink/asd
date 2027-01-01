@@ -107,3 +107,17 @@ fn usage_is_checked_because_agents_send_it() {
     s.usage(&m, &used("anthropic/claude-opus-5-6@v1:beta"), 1, "agent:a")
         .unwrap();
 }
+
+#[test]
+fn sent_spans_are_remembered_per_target_and_forgotten_when_old() {
+    let d = tempfile::tempdir().unwrap();
+    let s = Store::open(d.path()).unwrap();
+    s.mark_sent("a", &[("1".into(), 10), ("2".into(), 20)], 0)
+        .unwrap();
+    s.mark_sent("a", &[("2".into(), 20)], 0).unwrap();
+    assert_eq!(s.sent("a").unwrap().len(), 2);
+    assert!(s.sent("b").unwrap().is_empty());
+    s.mark_sent("a", &[("3".into(), 30)], 15).unwrap();
+    let left = s.sent("a").unwrap();
+    assert!(!left.contains("1") && left.contains("2") && left.contains("3"));
+}

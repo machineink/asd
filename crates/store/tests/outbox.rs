@@ -74,7 +74,7 @@ fn a_project_from_the_last_version_opens() {
     let (d, s, _) = store();
     drop(s);
     let db = asd_store::Db::open(&d.path().join("local.db")).unwrap();
-    db.batch("DROP TABLE outbox; UPDATE asd_schema SET version = 1")
+    db.batch("DROP TABLE outbox; DROP TABLE sent; UPDATE asd_schema SET version = 1")
         .unwrap();
     drop(db);
     assert!(Store::open(d.path()).unwrap().outbox().unwrap().is_empty());

@@ -13,7 +13,6 @@ use std::path::PathBuf;
 #[command(
     name = "asd",
     version,
-    disable_version_flag = true,
     propagate_version = true,
     arg_required_else_help = false
 )]
@@ -233,6 +232,28 @@ pub enum ExportFormat {
     /// Work as RDF, in the asd ontology.
     Turtle,
 }
+/// Metrics.
+#[derive(Debug, Subcommand)]
+pub enum MetricsCmd {
+    /// Print every metric.
+    Show {
+        /// How to print them.
+        #[arg(long, value_enum, default_value = "plain")]
+        format: MetricsFormat,
+    },
+    /// Send metrics and new spans to an OpenTelemetry collector, once.
+    Push,
+}
+/// Metrics format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum MetricsFormat {
+    /// A table at a terminal, JSON otherwise.
+    Plain,
+    /// OpenTelemetry's JSON.
+    Otlp,
+    /// Prometheus's text format.
+    Prometheus,
+}
 /// What an agent is about to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Mode {
@@ -424,6 +445,12 @@ pub enum Command {
         id: String,
         /// The note, or - for stdin.
         note: String,
+    },
+    /// Lead time, bug rates, tokens and cost, calculated from the log. Alone, it shows them.
+    Metrics {
+        /// Show them or send them.
+        #[command(subcommand)]
+        command: Option<MetricsCmd>,
     },
     /// Record the tokens a model used on an item.
     Usage {

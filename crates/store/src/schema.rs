@@ -36,6 +36,8 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 ", "
 CREATE TABLE outbox(id TEXT PRIMARY KEY, item_id TEXT NOT NULL, root TEXT NOT NULL, payload TEXT NOT NULL,
   actor TEXT NOT NULL, held INTEGER NOT NULL, error TEXT, at INTEGER NOT NULL);
+", "
+CREATE TABLE sent(target TEXT NOT NULL, span TEXT NOT NULL, ended INTEGER NOT NULL, PRIMARY KEY(target, span));
 "];
 
 /// Bring a database up to date, or refuse one from a newer asd.

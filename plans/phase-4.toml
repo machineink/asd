@@ -119,7 +119,8 @@ title = "What a collector receives equals what the log says"
 blocked_by = ["show-metrics"]
 body = "Task 4. This is the phase's exit test."
 checks = [
-  { run = "scripts/telemetry-test.sh", timeout = "45m" }, # needs Docker
+  { run = "cargo build -p asd", timeout = "30m" },
+  { run = "scripts/telemetry-test.py target/debug/asd", timeout = "30m" }, # needs Docker on Linux
   { run = "cargo test --workspace", timeout = "30m" },
 ]
 

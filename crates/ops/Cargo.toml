@@ -15,14 +15,15 @@ publish = false
 
 [features]
 default = ["doltlite"]
-doltlite = ["asd-knowledge/doltlite"]
-sqlite = ["asd-knowledge/sqlite"]
+doltlite = ["asd-telemetry/doltlite", "asd-knowledge/doltlite"]
+sqlite = ["asd-telemetry/sqlite", "asd-knowledge/sqlite"]
 
 [dependencies]
 asd-check.workspace = true
 asd-core.workspace = true
 asd-knowledge.workspace = true
 asd-store.workspace = true
+asd-telemetry.workspace = true
 getrandom.workspace = true
 schemars.workspace = true
 serde.workspace = true

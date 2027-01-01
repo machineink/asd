@@ -196,7 +196,7 @@ fn a_bug_escaped_if_its_mission_was_already_accepted() {
 ### Task 4: Export
 
 **Files:**
-- Create: `crates/telemetry/src/{send,spans}.rs`, `scripts/telemetry-test.sh`, `scripts/telemetry/{collector.yaml,prometheus.yml}`
+- Create: `crates/telemetry/src/{send,spans}.rs`, `scripts/telemetry-test.py`, `scripts/telemetry/{collector.yaml,prometheus.yml}`
 - Modify: `crates/store/src/schema.rs` (`LOCAL` only), `.github/workflows/ci.yml`
 
 **Interfaces:**
@@ -219,7 +219,7 @@ pub fn spans(log: &Log, project: &str) -> Vec<Span>;   // finished ones only
 - Pushing twice changes no total
 - With no endpoint set, `asd metrics push` exits 4 and says what to set. With a dead one it exits 2 within the time limit
 
-- [ ] **Step 1: Write `scripts/telemetry-test.sh`.** It starts `otel/opentelemetry-collector-contrib` with a file exporter, and `prom/prometheus`, both by digest. It works a small project from plan to accepted, with a bug, and compares.
+- [ ] **Step 1: Write `scripts/telemetry-test.py`.** It starts `otel/opentelemetry-collector-contrib` with a file exporter, and `prom/prometheus`, both by digest. It works a small project from plan to accepted, with a bug, and compares.
 - [ ] **Step 2:** Implement. Retry only on 429, 502, 503 and 504, and only within the time limit.
 - [ ] **Step 3: Commit** — `feat: asd metrics push`
 

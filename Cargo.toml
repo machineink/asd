@@ -5,6 +5,7 @@ members = [
     "crates/store",
     "crates/check",
     "crates/knowledge",
+    "crates/telemetry",
     "crates/ops",
     "crates/mcp",
     "bins/asd",
@@ -25,6 +26,7 @@ categories = ["command-line-utilities", "development-tools"]
 asd-core = { path = "crates/core", version = "0.3.0" }
 asd-store = { path = "crates/store", version = "0.3.0", default-features = false }
 asd-check = { path = "crates/check", version = "0.3.0" }
+asd-telemetry = { path = "crates/telemetry", version = "0.3.0", default-features = false }
 
 asd-mcp = { path = "crates/mcp", version = "0.3.0", default-features = false }
 asd-ops = { path = "crates/ops", version = "0.3.0", default-features = false }
@@ -42,6 +44,8 @@ doltlite = "=0.51.21"
 expectrl = "0.7"
 getrandom = "0.3"
 oxrdf = "0.3"
+opentelemetry-proto = { version = "0.33", default-features = false, features = ["gen-tonic-messages", "metrics", "trace", "with-serde"] }
+prost = "0.14"
 proptest = { version = "1", default-features = false, features = ["std"] }
 regex = "1"
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io"] }
@@ -55,6 +59,7 @@ tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "io-std", "macros", "time"] }
 toml = "0.9"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [profile.release]
 lto = "thin"

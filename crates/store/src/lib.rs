@@ -20,6 +20,7 @@ use asd_core::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 pub use checks::{CheckDef, CheckState, RunRecord, Tree};
@@ -561,6 +562,27 @@ impl Store {
     /// Reclaim space now.
     pub fn reclaim(&self) -> Result<()> {
         self.work.exclusive(|| self.work.reclaim())
+    }
+    /// Spans already sent to `target` from this machine.
+    pub fn sent(&self, target: &str) -> Result<HashSet<String>> {
+        self.local
+            .query("SELECT span FROM sent WHERE target = ?", &[target.into()])?
+            .iter()
+            .map(|r| r[0].text())
+            .collect()
+    }
+    /// Remember spans as sent, as `(id, end)`, and forget those that ended before `keep`.
+    pub fn mark_sent(&self, target: &str, spans: &[(String, i64)], keep: i64) -> Result<()> {
+        self.local.tx(|db| {
+            for (id, ended) in spans {
+                db.query(
+                    "INSERT OR IGNORE INTO sent(target, span, ended) VALUES(?,?,?)",
+                    &[target.into(), id.as_str().into(), (*ended).into()],
+                )?;
+            }
+            db.query("DELETE FROM sent WHERE ended < ?", &[keep.into()])
+                .map(drop)
+        })
     }
     fn meta(&self, key: &str) -> Result<i64> {
         match self
