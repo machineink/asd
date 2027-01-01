@@ -1,10 +1,13 @@
 //! Delivery metrics: show them, or send them to an OpenTelemetry collector.
 
+use crate::levels;
 use crate::project::{Project, now};
 use crate::{Fail, Out, Reply, emit, exit};
 use asd_store::Event;
 use asd_telemetry::{
-    BUCKETS, Log, Metric, Value as V, metrics as measure,
+    BUCKETS, Log, Metric, Value as V,
+    levels::report,
+    metrics as measure,
     otlp::{self, Source},
     prometheus,
     send::{SendError, Target},
@@ -48,14 +51,23 @@ struct Measured {
 fn measured(p: &Project) -> Result<Measured, Fail> {
     let t = now();
     let (items, links) = (p.store.items()?, p.store.links()?);
-    let events: Vec<Event> = p.store.events(0, &TYPES)?;
+    let set = levels::all(p)?;
+    let mut types = TYPES.to_vec();
+    if !set.is_empty() {
+        types.extend(["resume", "edit"]);
+    }
+    let events: Vec<Event> = p.store.events(0, &types)?;
     let log = Log {
         items: &items,
         links: &links,
         events: &events,
     };
+    let mut metrics = measure(&log, t);
+    if !set.is_empty() {
+        metrics.extend(report(&log, &set, t).metrics());
+    }
     Ok(Measured {
-        metrics: measure(&log, t),
+        metrics,
         spans: spans::spans(&log, &p.config.id),
         source: Source {
             project: p.config.id.clone(),
@@ -67,7 +79,7 @@ fn measured(p: &Project) -> Result<Measured, Fail> {
 }
 
 /// Seconds as the two largest units, such as `2d 4h`.
-fn span(s: f64) -> String {
+pub(crate) fn span(s: f64) -> String {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let s = s.round() as u64;
     let parts: Vec<String> = [(86_400, "d"), (3_600, "h"), (60, "m"), (1, "s")]

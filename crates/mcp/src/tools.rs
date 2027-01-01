@@ -93,7 +93,7 @@ fn plan_schema() -> (Value, Value) {
     };
     let item = |more: Value| {
         let mut p = json!({
-            "key": s("Short name, unique in the plan. Keep it when you change the item"),
+            "key": s("Unique short name. Keep it when you change the item"),
             "title": {"type": "string"},
             "body": {"type": "string"},
             "priority": {"type": "integer", "description": "0 (critical) to 4. Default 2"},
@@ -127,7 +127,10 @@ fn plan_schema() -> (Value, Value) {
             "ask": s("A question for a person"), "optional": {"type": "boolean"},
         }},
         {"type": "object", "required": ["knowledge"], "properties": {
-            "knowledge": s("Folder of a bundle that must have no errors"), "optional": {"type": "boolean"},
+            "knowledge": s("Bundle folder that must have no errors"), "optional": {"type": "boolean"},
+        }},
+        {"type": "object", "required": ["metric"], "properties": {
+            "metric": s("SLO that must not be missed"), "optional": {"type": "boolean"},
         }},
     ]});
     let parent = |kind: &str| {
@@ -256,13 +259,13 @@ fn tools() -> Vec<Tool> {
         ),
         write(
             "asd_release",
-            "Give up a claim, so that someone else can take the work.",
+            "Give up a claim so that others can take the work.",
             object(json!({"id": id(), "token": token()}), &["id"]),
             |p, a| work::release(p, a.need("id"), a.text("token")),
         ),
         write(
             "asd_note",
-            "Record progress for whoever works on this next. Never put a secret in it.",
+            "Record progress for whoever works on this next. Never a secret.",
             object(json!({"id": id(), "text": s("The note")}), &["id", "text"]),
             |p, a| work::note(p, a.need("id"), a.need("text")),
         ),
@@ -488,10 +491,10 @@ mod tests {
             assert_eq!(names(&defs[kind]), names(&full["$defs"][kind]), "{kind}");
         }
         let forms = defs["Check"]["anyOf"].as_array().unwrap();
-        for (n, kind) in ["Run", "Ask", "Know"].iter().enumerate() {
+        for (n, kind) in ["Run", "Ask", "Know", "Level"].iter().enumerate() {
             assert_eq!(names(&forms[n + 1]), names(&full["$defs"][kind]), "{kind}");
         }
-        assert_eq!(full["$defs"]["Check"]["anyOf"].as_array().unwrap().len(), 4);
+        assert_eq!(full["$defs"]["Check"]["anyOf"].as_array().unwrap().len(), 5);
     }
     #[test]
     fn there_are_thirteen_and_four_only_read() {

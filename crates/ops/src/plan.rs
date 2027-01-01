@@ -187,7 +187,7 @@ pub fn parse(text: &str) -> Result<Manifest, Fail> {
 }
 
 /// Write to a file that must not exist yet, or give the text back.
-fn write_new(file: Option<&Path>, text: &str) -> Out {
+pub(crate) fn write_new(file: Option<&Path>, text: &str) -> Out {
     let Some(f) = file else {
         return Ok(Reply::raw(text));
     };

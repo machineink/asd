@@ -11,6 +11,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Asd, AsdError, atLeast, type Exec, lookAtTree, readChecks } from "./asd.ts";
 import { loadSettings, type Settings } from "./config.ts";
+import { lasts } from "./due.ts";
 import { decide, type Loop, type Seen } from "./settle.ts";
 
 export { DEFAULTS, loadSettings, type Settings } from "./config.ts";
@@ -29,6 +30,8 @@ interface Held {
   item: string;
   goal?: string;
   expires: number;
+  /** When an SLA says it must be done. */
+  due?: number;
   ttl: number;
   /** The repository when it was claimed. */
   tree: string;
@@ -100,14 +103,16 @@ export function createExtension(deps: Deps = {}) {
         return;
       }
       const expires = Date.parse(c.expires_at);
+      const due = c.due ? Date.parse(c.due) : undefined;
       if (x.held?.item === c.item) {
         x.held!.expires = expires;
+        x.held!.due = due;
         return;
       }
       const i = await x.asd.json(["show", c.item]);
       const { tree } = await lookAtTree(exec, pwd);
       const parent = typeof i.parent === "string" && i.parent.startsWith("g-") ? i.parent : undefined;
-      x.held = { item: c.item, goal: parent, expires, ttl: Math.max(expires - Date.now(), 60_000), tree };
+      x.held = { item: c.item, goal: parent, expires, due, ttl: Math.max(expires - Date.now(), 60_000), tree };
       if (parent) x.goal = parent;
     };
     let pwd = process.cwd();
@@ -140,7 +145,8 @@ export function createExtension(deps: Deps = {}) {
     const footer = (x: Session, ctx: ExtensionContext, checks?: string) => {
       if (!ctx.hasUI) return;
       const left = x.held ? `${x.held.item} · ${Math.max(0, Math.round((x.held.expires - Date.now()) / 60_000))}m` : undefined;
-      const parts = [x.goal && (x.held || checks) ? x.goal : undefined, checks, left].filter(Boolean);
+      const due = x.held?.due === undefined ? undefined : lasts(x.held.due - Date.now());
+      const parts = [x.goal && (x.held || checks) ? x.goal : undefined, checks, left, due].filter(Boolean);
       ctx.ui.setStatus("asd", parts.length ? `asd ${parts.join(" · ")}` : undefined);
     };
 

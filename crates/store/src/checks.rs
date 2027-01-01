@@ -2,7 +2,7 @@
 use crate::{
     Db, MAX_TEXT, Result, Store, StoreError, apply, event, get, guard, is_person, rand_id, rule,
 };
-use asd_check::CheckSpec;
+use asd_check::{CheckSpec, MetricSpec};
 use asd_core::{
     model::{Item, Kind},
     state::{Action, State},
@@ -95,6 +95,24 @@ pub(crate) fn defs(db: &Db, goal: &str) -> Result<Vec<CheckDef>> {
     .collect()
 }
 
+impl Store {
+    /// Open goals with a check on a service level.
+    pub fn metric_goals(&self, level: &str) -> Result<Vec<String>> {
+        let spec = CheckSpec::Metric(MetricSpec {
+            metric: level.into(),
+        });
+        self.work
+            .query(
+                "SELECT DISTINCT goal_id FROM check_def JOIN item ON item.id = goal_id
+                 WHERE hash = ? AND state NOT IN ('closed', 'cancelled') ORDER BY goal_id",
+                &[spec.hash().into()],
+            )?
+            .iter()
+            .map(|r| r[0].text())
+            .collect()
+    }
+}
+
 pub(crate) fn insert_check(
     db: &Db,
     goal: &str,
@@ -122,6 +140,9 @@ pub(crate) fn insert_check(
         }
         CheckSpec::Knowledge(k) if k.knowledge.trim().is_empty() => {
             return rule("a knowledge check needs a folder");
+        }
+        CheckSpec::Metric(m) if m.metric.trim().is_empty() => {
+            return rule("a metric check needs the ID of an SLO");
         }
         CheckSpec::Manual(m) if m.manual.trim().is_empty() => {
             return rule("a manual check needs a question");

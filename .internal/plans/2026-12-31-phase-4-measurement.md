@@ -422,6 +422,14 @@ It also pushes over OTLP once a minute when an endpoint is set.
 | A check's run is in the log | Its duration too | A span needs a start |
 | `asd metrics --format` | `asd metrics show --format`; `asd metrics` alone still works | The guide and schema describe commands that do one thing |
 | Every finished span is sent | Those of the last 7 days | Most backends refuse older ones |
+| A budget is spent when nothing is left | When more was missed than the target allows | With 36 of 40 good, a 90% target is met. Calling that a miss would be wrong, and with few events common. It is at risk instead |
+| `asd.sla.breaches` is a sum that may go down | A gauge | It says the same in every backend, and needs no new kind of value |
+| `graph::ready` takes a `u8` rank | An `i64` | The due time is the rank |
+| A new SLA covers every matching bug | Those that come in from then on | A promise cannot start in the past. Applying says how many open bugs it leaves out |
+| Cancelled work is not counted | It is, if it was late already | Otherwise cancelling would hide a miss |
+| `pause_in` takes any state | Only `waiting` | In any other state someone could be working on it |
+| `ready` and `claim` under 150 ms with any levels | 68 ms with five of them over 28 days. About 175 ms with an SLO on every task over a whole year | It has to read that year |
+| | `asd status` takes 0.1 s at 10,000 items, not 2.5 s | It read every item again for each mission. The timing test found it |
 | Version 0.3.0 at the end | At the start | The Pi extension needs `asd usage`, and must say so |
 
 ## Order

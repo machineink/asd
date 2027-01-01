@@ -1,28 +1,34 @@
 ---
 type: Domain Concept
 id: slo
-title: Service-level objective (planned)
+title: Service-level objective
 description: "An internal target: a share of events that must be good over a rolling window, with an error budget."
 tags:
   - metrics
   - service-level
-  - planned
+  - phase-4
 generated:
   by: akb/0.1.0
-  at: 2026-12-31T02:55:35Z
-status: draft
+  at: 2027-01-01T05:00:00Z
+status: stable
 sources:
   - id: s1
-    resource: https://github.com/machineink/asd/blob/main/.internal/specs/2026-12-30-asd-design.md
+    resource: https://github.com/machineink/asd/blob/main/crates/telemetry/src/levels.rs
+  - id: s2
+    resource: https://github.com/machineink/asd/blob/main/crates/telemetry/tests/levels.rs
 links:
   - rel: depends-on
     to: event-log
     by: akb/0.1.0
-    at: 2026-12-31T02:55:35Z
+    at: 2027-01-01T05:00:00Z
+  - rel: depends-on
+    to: asd-telemetry
+    by: akb/0.1.0
+    at: 2027-01-01T05:00:00Z
   - rel: part-of
     to: phase-4-measurement
     by: akb/0.1.0
-    at: 2026-12-31T02:55:35Z
+    at: 2027-01-01T05:00:00Z
 x-okf-class: asd:SLO
 ---
 
@@ -38,12 +44,27 @@ target = 0.90
 window = "28d"
 ```
 
-The error budget is the misses the target allows: 40 P1 bugs at 90% allow 4. Open bugs past the
-limit count as misses at once. When a budget runs out, `ready` puts that mission's bugs first. [^s1]
+`events` is `bug.closed`, `task.closed`, `goal.closed` or `check.run`. `good` is `time_to_close`,
+`time_to_claim` or `cycle_time` with a limit, `first_pass` for goals, or `passed` for checks.
 
-[^s1]: https://github.com/machineink/asd/blob/main/.internal/specs/2026-12-30-asd-design.md
+# Error budget
+
+The misses that the target allows: 40 P1 bugs at 90% allow 4. After 3, a quarter is left.
+
+| State | Means |
+|---|---|
+| `too_few` | Fewer than `min_events` (10 unless set). Never a miss |
+| `healthy` | At least a quarter is left |
+| `at_risk` | Less is left, or nothing, but the target is met |
+| `spent` | The target is missed. Open bugs it is about come first in `ready` |
+
+Open work past its limit counts at once, and so does work cancelled after it. [^s1][^s2]
+
+[^s1]: https://github.com/machineink/asd/blob/main/crates/telemetry/src/levels.rs
+[^s2]: https://github.com/machineink/asd/blob/main/crates/telemetry/tests/levels.rs
 
 ## Related
 
 - depends-on: [Event log](../coordination/event-log.md)
+- depends-on: [asd-telemetry](../components/asd-telemetry.md)
 - part-of: [Phase 4: Measurement](../roadmap/phase-4-measurement.md)

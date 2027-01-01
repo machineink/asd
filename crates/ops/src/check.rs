@@ -1,12 +1,13 @@
 //! Goal checks: add, run, answer and list.
 
+use crate::levels;
 use crate::plan::{command_check, knowledge_check};
 use crate::project::{Project, now};
 use crate::view::check_json;
 use crate::{Fail, Out, clean, emit, exit, line};
-use asd_check::{CheckSpec, KnowledgeSpec, ManualSpec, Outcome, secrets};
+use asd_check::{CheckSpec, KnowledgeSpec, ManualSpec, MetricSpec, Outcome, secrets};
 use asd_knowledge::Bundle;
-use asd_store::{CheckState, RunRecord, StoreError, Tree};
+use asd_store::{CheckDef, CheckState, RunRecord, StoreError, Tree};
 use serde_json::{Value, json};
 use std::sync::atomic::AtomicBool;
 
@@ -23,6 +24,8 @@ pub enum What {
     },
     Manual(String),
     Knowledge(String),
+    /// An SLO by ID.
+    Metric(String),
 }
 
 pub fn add(p: &Project, goal: &str, what: What, optional: bool) -> Out {
@@ -34,6 +37,7 @@ pub fn add(p: &Project, goal: &str, what: What, optional: bool) -> Out {
         } => command_check(&line, expect, &timeout)?,
         What::Manual(manual) => CheckSpec::Manual(ManualSpec { manual }),
         What::Knowledge(path) => knowledge_check(&path)?,
+        What::Metric(metric) => CheckSpec::Metric(MetricSpec { metric }),
     };
     let c = p.store.add_check(goal, &spec, !optional, now(), &p.actor)?;
     p.tidy();
@@ -52,6 +56,16 @@ fn knowledge(p: &Project, spec: &KnowledgeSpec) -> asd_check::Run {
     let r = p
         .inside(spec.knowledge.as_ref())
         .and_then(|root| Ok(Bundle::open(&root)?.check(now())?));
+    answer(start, r)
+}
+
+/// Measure a service level now. One that is not there has not passed.
+fn metric(p: &Project, spec: &MetricSpec) -> asd_check::Run {
+    let start = std::time::Instant::now();
+    answer(start, levels::measure(p, &spec.metric))
+}
+
+fn answer(start: std::time::Instant, r: Result<(bool, String), Fail>) -> asd_check::Run {
     let (ok, output) = r.unwrap_or_else(|e| (false, e.message));
     asd_check::Run {
         outcome: if ok { Outcome::Passed } else { Outcome::Failed },
@@ -71,6 +85,42 @@ fn tail(s: &str) -> String {
         at += 1;
     }
     s[at..].to_string()
+}
+
+/// Save a result. Returns how long it took in milliseconds.
+fn record(p: &Project, d: &CheckDef, tree: Tree, r: &asd_check::Run) -> Result<i64, Fail> {
+    let ms = i64::try_from(r.duration.as_millis()).unwrap_or(i64::MAX);
+    let run = RunRecord {
+        check: d.id.clone(),
+        hash: d.hash.clone(),
+        tree,
+        outcome: r.outcome.as_str().into(),
+        exit_code: r.exit_code.map(i64::from),
+        duration_ms: ms,
+        output_hash: r.output_hash.clone(),
+    };
+    p.store.record_run(&run, now(), &p.actor)?;
+    Ok(ms)
+}
+
+/// Service levels change with time and not with commits, so an earlier result says little. This
+/// measures the required ones again, and gives the reasons of those that fail.
+pub fn measure_again(p: &Project, goal: &str) -> Result<Vec<String>, Fail> {
+    let mut why = vec![];
+    for d in p.store.checks(goal)?.iter().filter(|d| d.required) {
+        let CheckSpec::Metric(spec) = &d.spec else {
+            continue;
+        };
+        if !p.store.is_approved(&d.hash)? {
+            continue;
+        }
+        let r = metric(p, spec);
+        record(p, d, p.tree(), &r)?;
+        if r.outcome != Outcome::Passed {
+            why.push(r.output);
+        }
+    }
+    Ok(why)
 }
 
 /// Run a goal's checks. Setting `stop` ends the one that is running and skips the rest.
@@ -96,6 +146,7 @@ pub fn run(p: &Project, goal: &str, only: &[String], stop: &AtomicBool) -> Out {
         let r = match &d.spec {
             CheckSpec::Manual(_) => continue,
             CheckSpec::Knowledge(spec) => knowledge(p, spec),
+            CheckSpec::Metric(spec) => metric(p, spec),
             CheckSpec::Command(spec) => {
                 let trusted = |h: &str| p.store.is_approved(h).unwrap_or(false);
                 asd_check::run(spec, &p.top, trusted, stop)?
@@ -107,20 +158,7 @@ pub fn run(p: &Project, goal: &str, only: &[String], stop: &AtomicBool) -> Out {
             dirty: before.dirty || after.dirty || before.head != after.head,
             head: after.head,
         };
-        let ms = i64::try_from(r.duration.as_millis()).unwrap_or(i64::MAX);
-        p.store.record_run(
-            &RunRecord {
-                check: d.id.clone(),
-                hash: d.hash.clone(),
-                tree,
-                outcome: r.outcome.as_str().into(),
-                exit_code: r.exit_code.map(i64::from),
-                duration_ms: ms,
-                output_hash: r.output_hash,
-            },
-            now(),
-            &p.actor,
-        )?;
+        let ms = record(p, d, tree, &r)?;
         let mut v = json!({"outcome": r.outcome, "exit_code": r.exit_code, "duration_ms": ms});
         if r.outcome != Outcome::Passed {
             v["output"] = json!(tail(&r.output));

@@ -10,7 +10,7 @@ use clap::{Command, CommandFactory};
 use serde_json::{Value, json};
 
 /// Name, one line, and text.
-const TOPICS: [(&str, &str, &str); 9] = [
+const TOPICS: [(&str, &str, &str); 10] = [
     (
         "work",
         "Kinds of work, their states, and the usual order of commands",
@@ -180,10 +180,46 @@ The _METRICS_ and _TRACES_ forms work too. These are never read from the project
 repository cannot choose where data goes.
 
 Spans go along: a mission is a trace, with its goals, each turn of work and each check run inside.
-Titles, text, commands and names of people or agents are never sent. IDs are, on spans only.
+Titles, text, commands and names of people or agents are never sent. Item IDs are, on spans only.
+The IDs of service levels are labels, so keep private names out of those.
 
 For Prometheus without a collector, write `asd metrics show --format prometheus` to a file that
 node_exporter's textfile collector reads.
+",
+    ),
+    (
+        "service-levels",
+        "Service levels: targets (SLOs), promises (SLAs), and what is due first",
+        "\
+An SLO is a target the team sets itself: a share of events that must be good, such as 90% of P1 bugs
+closed within 24 hours. What it allows to go wrong is its error budget. `asd slo` shows what is left.
+
+An SLA is a promise to someone else: each bug it covers has a deadline to be claimed and one to be
+closed. `asd sla` shows them.
+
+Only a person sets, changes or removes one. An agent may write the file:
+  asd levels new levels.toml      an example with comments
+  asd levels apply levels.toml    a person runs this, at a terminal
+  asd levels remove p1-fix-time   a person, too
+
+What they change:
+- `asd ready` and `asd claim` put a bug that is late or soon will be first, by when it is due. Then
+  come open bugs that a missed SLO is about. Then the usual order. JSON says why in \"because\".
+  Blocked work stays blocked.
+- `asd status` starts with what is not on target.
+- `asd prime` says when the work you hold is due.
+- A goal can require a target: `{ metric = \"p1-fix-time\" }` in a plan, or `asd check add GOAL
+  --metric p1-fix-time`. It fails only if the target is missed, and `asd close` measures it again.
+
+How time is counted:
+- An SLA covers a bug from when it is filed, or raised to a severity that the SLA is about. It keeps
+  the deadlines that were in force then.
+- The first claim stops the time to respond. Closing stops the time to resolve, and reopening
+  starts it again from where it was. `asd wait` pauses it if the SLA says so.
+- An agent can raise a severity but not escape a level by lowering it. Only a person can.
+- Work that is already late counts as a miss while it is open, and if it is cancelled.
+
+If a bug cannot make its deadline, say so early with `asd note`, and tell a person.
 ",
     ),
     (
@@ -361,6 +397,36 @@ const COMMANDS: &[Entry] = &[
         "measuring",
         "Needs OTEL_EXPORTER_OTLP_ENDPOINT. For cron or CI. Sending again changes no total.",
         &["asd metrics push"],
+    ),
+    (
+        "slo",
+        "service-levels",
+        "Too few events is not a miss. Open work counts as soon as it is late.",
+        &["asd slo"],
+    ),
+    (
+        "sla",
+        "service-levels",
+        "Lists bugs that are not done, and those that missed a deadline. Most urgent first.",
+        &["asd sla"],
+    ),
+    (
+        "levels new",
+        "service-levels",
+        "An agent may write the file. Only a person can apply it.",
+        &["asd levels new", "asd levels new levels.toml"],
+    ),
+    (
+        "levels apply",
+        "service-levels",
+        "Shows what changes and what gets easier, and then asks. The same file twice changes nothing.",
+        &["asd levels apply levels.toml"],
+    ),
+    (
+        "levels remove",
+        "service-levels",
+        "Goals that check it will fail until the check is removed or the level is set again.",
+        &["asd levels remove p1-fix-time"],
     ),
     (
         "usage",

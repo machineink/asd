@@ -19,14 +19,14 @@ Object.assign(process.env, env);
 const PERSON = `
 import os, pty, sys
 pid, fd = pty.fork()
-if pid == 0: os.execv(sys.argv[1], [sys.argv[1], "approve", sys.argv[2]])
+if pid == 0: os.execv(sys.argv[1], sys.argv[1:-1])
 seen = b""
 while True:
     try: got = os.read(fd, 4096)
     except OSError: break
     if not got: break
     seen += got
-    if b"to confirm: " in seen: os.write(fd, sys.argv[2].encode() + b"\\n"); seen = b""
+    if b"to confirm: " in seen: os.write(fd, sys.argv[-1].encode() + b"\\n"); seen = b""
 sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
 `;
 
@@ -46,7 +46,7 @@ function project(tasks = ["Make done.txt"]) {
   run("git", "add", "-A");
   run("git", "commit", "-qm", "start");
   const ids = asd("plan", "apply", "plan.json").items.map((i: any) => i.id) as string[];
-  run("python3", "-c", PERSON, BIN, ids[0]!);
+  run("python3", "-c", PERSON, BIN, "approve", ids[0]!, ids[0]!);
   const [mission, goal, ...rest] = ids as [string, string, ...string[]];
   return { cwd, run, asd, mission, goal, tasks: rest };
 }
@@ -57,7 +57,7 @@ const tool = (name: string, args: object = {}) => calls(`mcp__asd__asd_${name}`,
 const shell = (command: string) => calls("bash", { command });
 
 /** Run one prompt against scripted answers. Returns what the model was shown. */
-async function pi(cwd: string, script: any[], o: { settings?: Partial<Settings>; prompts?: string[]; more?: (pi: any) => void; during?: (s: any) => void } = {}) {
+async function pi(cwd: string, script: any[], o: { settings?: Partial<Settings>; prompts?: string[]; more?: (pi: any) => void; during?: (s: any) => void; ui?: object } = {}) {
   const agentDir = mkdtempSync(join(tmpdir(), "pi-asd-agent-"));
   const faux = fauxProvider({ provider: "faux", models: [{ id: "scripted" }] });
   const shown: any[][] = [];
@@ -85,7 +85,7 @@ async function pi(cwd: string, script: any[], o: { settings?: Partial<Settings>;
   modelRuntime.registerNativeProvider(faux.provider as any);
   const { session } = await createAgentSession({ cwd, agentDir, resourceLoader, modelRuntime, model: faux.getModel(), sessionManager: SessionManager.inMemory() } as any);
   const errors: string[] = [];
-  await session.bindExtensions({ onError: (e: any) => errors.push(e.error ?? String(e)) } as any);
+  await session.bindExtensions({ uiContext: o.ui, onError: (e: any) => errors.push(e.error ?? String(e)) } as any);
   o.during?.(session);
   for (const p of o.prompts ?? ["Do the next task"]) await session.prompt(p);
   const left = faux.getPendingResponseCount();
@@ -124,6 +124,16 @@ test("said done, check failed, fixed it, and left a lesson", async () => {
   // The next session starts with it.
   const next = await pi(p.cwd, [says("Yes.")], { prompts: ["Does the check look for done.txt in a folder?"] });
   assert.match(next.texts[0]!, /The check looks for done\.txt at the top/);
+});
+test("the footer shows when promised work is due", async () => {
+  const p = project();
+  writeFileSync(join(p.cwd, "levels.toml"), '[[sla]]\nid = "client"\ncustomer = "c"\nrespond = "1h"\nresolve = "24h"\n');
+  p.run("python3", "-c", PERSON, BIN, "levels", "apply", "levels.toml", "apply");
+  const bug = p.asd("bug", "new", "It breaks", "--severity", "P1").id;
+  const seen: string[] = [];
+  const ui = { setStatus: (_id: string, text?: string) => void (text && seen.push(text)), notify: (text: string) => void seen.push(`notified: ${text}`) };
+  await pi(p.cwd, [tool("claim", { id: bug }), says("On it.")], { ui, settings: { maxContinues: 0 } });
+  assert.ok(seen.some((s) => s.includes(bug) && /due in 2[34]h/.test(s)), JSON.stringify(seen));
 });
 test("it stops when nothing changes, and says why on the task", async () => {
   const p = project();

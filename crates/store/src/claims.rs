@@ -9,7 +9,7 @@ use asd_core::{
 };
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// A lease on one item.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -87,10 +87,14 @@ impl Store {
     }
     /// Claimable work, best first. Work claimed on another machine is left alone.
     pub fn ready(&self, now: i64) -> Result<Vec<Item>> {
+        self.ready_first(now, &HashMap::new())
+    }
+    /// The same, with items that cannot wait before the others. See [`graph::ready`].
+    pub fn ready_first(&self, now: i64, first: &HashMap<String, i64>) -> Result<Vec<Item>> {
         let (items, blocks) = (self.items()?, self.blocks()?);
         let mut held: HashSet<String> = self.leases(now)?.into_iter().map(|c| c.item).collect();
         held.extend(self.elsewhere(&items)?.into_iter().map(|i| i.id));
-        Ok(graph::ready(&items, &blocks, &held)
+        Ok(graph::ready(&items, &blocks, &held, first)
             .into_iter()
             .cloned()
             .collect())
@@ -103,10 +107,21 @@ impl Store {
         now: i64,
         ttl_ms: i64,
     ) -> Result<Option<(Item, Claim)>> {
+        self.claim_first(id, actor, now, ttl_ms, &HashMap::new())
+    }
+    /// The same, with items that cannot wait before the others.
+    pub fn claim_first(
+        &self,
+        id: Option<&str>,
+        actor: &str,
+        now: i64,
+        ttl_ms: i64,
+        first: &HashMap<String, i64>,
+    ) -> Result<Option<(Item, Claim)>> {
         if ttl_ms <= 0 {
             return rule("a claim must last longer than zero");
         }
-        for c in self.ready(now)? {
+        for c in self.ready_first(now, first)? {
             if id.is_some_and(|id| id != c.id) {
                 continue;
             }

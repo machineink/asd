@@ -1,7 +1,6 @@
 //! The metrics, and exactly what each one counts.
 
-use crate::{Log, Ordered, outcome};
-use asd_check::CheckSpec;
+use crate::{Log, Ordered, checks::Checks};
 use asd_core::model::Kind;
 use asd_store::Usage;
 use serde::Serialize;
@@ -149,21 +148,13 @@ struct Life {
     claimed: Option<i64>,
     closed: Option<i64>,
 }
-struct Check {
-    goal: String,
-    kind: &'static str,
-    required: bool,
-    /// Whether its first result was a pass.
-    first: Option<bool>,
-}
-
 /// Every metric at `now`. The order of events makes no difference.
 #[allow(clippy::too_many_lines)]
 pub fn metrics(log: &Log, now: i64) -> Vec<Metric> {
     let o = Ordered::new(log);
     let recent = |at: i64| at > now - RECENT && at <= now;
     let mut lives: HashMap<&str, Life> = HashMap::new();
-    let mut checks: HashMap<String, Check> = HashMap::new();
+    let mut checks = Checks::default();
     let (mut runs, mut expired, mut opened, mut closed) =
         (Counts::default(), 0.0, Counts::default(), Counts::default());
     let (mut tokens, mut cost, mut models) =
@@ -246,32 +237,9 @@ pub fn metrics(log: &Log, now: i64) -> Vec<Metric> {
             "reopen" if item.kind == Kind::Task && recent(e.at) => {
                 recent_reopened.insert(id);
             }
-            "check-added" => {
-                let Some(c) = e.data["check"].as_str() else {
-                    continue;
-                };
-                let kind = serde_json::from_value::<CheckSpec>(e.data["spec"].clone())
-                    .map_or("other", |s| s.kind());
-                let c = checks.entry(c.to_string()).or_insert(Check {
-                    goal: id.into(),
-                    kind,
-                    required: false,
-                    first: None,
-                });
-                c.required = e.data["required"] == true;
-            }
-            "check-removed" => {
-                if let Some(c) = e.data["check"].as_str().and_then(|c| checks.get_mut(c)) {
-                    c.required = false;
-                }
-            }
-            "check-run" => {
-                let check = e.data["check"].as_str().and_then(|c| checks.get_mut(c));
-                let outcome = outcome(&e.data);
-                let kind = check.as_ref().map_or("other", |c| c.kind);
-                runs.add(labels([("kind", kind), ("outcome", outcome)]), 1.0);
-                if let Some(c) = check {
-                    c.first.get_or_insert(outcome == "passed");
+            "check-added" | "check-removed" | "check-run" => {
+                if let Some((kind, outcome)) = checks.see(e) {
+                    runs.add(labels([("kind", kind), ("outcome", outcome)]), 1.0);
                 }
             }
             "usage" => {
@@ -310,14 +278,7 @@ pub fn metrics(log: &Log, now: i64) -> Vec<Metric> {
         let l = labels([("kind", i.kind.as_str()), ("state", i.state.as_str())]);
         count.add(l, 1.0);
     }
-    // For each goal: did every required check that ran pass the first time? A goal without any
-    // says nothing about quality.
-    let mut first: HashMap<&str, bool> = HashMap::new();
-    for c in checks.values().filter(|c| c.required) {
-        if let Some(p) = c.first {
-            *first.entry(c.goal.as_str()).or_insert(true) &= p;
-        }
-    }
+    let first = checks.first_pass();
     let proven: Vec<bool> = goals_met
         .iter()
         .filter_map(|g| first.get(g).copied())

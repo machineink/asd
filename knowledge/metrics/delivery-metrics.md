@@ -8,7 +8,7 @@ tags:
   - phase-4
 generated:
   by: akb/0.1.0
-  at: 2027-01-01T04:00:00Z
+  at: 2027-01-01T05:00:00Z
 status: stable
 sources:
   - id: s1
@@ -48,7 +48,10 @@ links:
 | `asd.rework.ratio` | Gauge | Tasks reopened / tasks closed, 28 days |
 | `asd.agent.tokens`, `asd.agent.cost` | Counter | By model; only what the harness records |
 
-`asd.sla.breaches` and `asd.slo.budget_remaining` come with service levels.
+| `asd.slo.budget_remaining` | Gauge | Share of a [Service-level objective](slo.md)'s error budget left |
+| `asd.sla.breaches` | Gauge | Bugs that missed a deadline of a [Service-level agreement](sla.md) |
+
+The last two exist only with service levels, and have the level's ID as a label.
 
 # Reading them
 

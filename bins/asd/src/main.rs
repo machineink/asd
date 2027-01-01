@@ -9,14 +9,15 @@ mod setup;
 
 use crate::cli::{
     CheckCmd, Cli, Command, ConflictCmd, DepCmd, ExportFormat, ImportCmd, KindArg, KnowledgeCmd,
-    Make, MakeBug, MakeGoal, MetricsCmd, MetricsFormat, Mode, NewArgs, PlanCmd, StateArg,
+    LevelsCmd, Make, MakeBug, MakeGoal, MetricsCmd, MetricsFormat, Mode, NewArgs, PlanCmd,
+    StateArg,
 };
 use asd_core::{
     model::Kind,
     state::{Action, State},
 };
 use asd_ops::{
-    Fail, Out, Project, Reply, check, doctor, emit, exit, graph, learn, manifest, metrics,
+    Fail, Out, Project, Reply, check, doctor, emit, exit, graph, learn, levels, manifest, metrics,
     plan::{self, Extra},
     prime,
     project::now,
@@ -159,6 +160,7 @@ fn run(cli: Cli) -> Out {
             let v = manifest::Manifest::schema();
             return json_text(&v);
         }
+        Command::Levels(LevelsCmd::New { file }) => return levels::template(file.as_deref()),
         Command::Init { remote } => return plan::init(&here, remote.as_deref()),
         Command::Doctor { fix } => return doctor::doctor(&here, *fix),
         Command::Setup { harness, write } => return setup::setup(&here, *harness, *write),
@@ -283,6 +285,13 @@ fn run(cli: Cli) -> Out {
             }
             Some(MetricsCmd::Push) => metrics::push(&p),
         },
+        Command::Slo => levels::slo(&p),
+        Command::Sla => levels::sla(&p),
+        Command::Levels(c) => match c {
+            LevelsCmd::New { .. } => Ok(Reply::none()),
+            LevelsCmd::Apply { file } => person::apply_levels(&p, &file),
+            LevelsCmd::Remove { id } => person::remove_level(&p, &id),
+        },
         Command::Usage {
             id,
             model,
@@ -346,19 +355,25 @@ fn run(cli: Cli) -> Out {
                 command,
                 manual,
                 knowledge,
+                metric,
                 expect,
                 timeout,
                 optional,
             } => {
-                let what = match (command, manual, knowledge) {
+                let what = match (command, manual, knowledge, metric) {
                     (Some(line), ..) => check::What::Command {
                         line,
                         expect,
                         timeout,
                     },
-                    (_, Some(q), _) => check::What::Manual(q),
-                    (.., Some(k)) => check::What::Knowledge(k),
-                    _ => return Err(Fail::usage("give --command, --manual or --knowledge")),
+                    (_, Some(q), ..) => check::What::Manual(q),
+                    (_, _, Some(k), _) => check::What::Knowledge(k),
+                    (.., Some(m)) => check::What::Metric(m),
+                    _ => {
+                        return Err(Fail::usage(
+                            "give --command, --manual, --knowledge or --metric",
+                        ));
+                    }
                 };
                 check::add(&p, &goal, what, optional)
             }

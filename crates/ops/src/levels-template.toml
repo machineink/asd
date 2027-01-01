@@ -1,0 +1,25 @@
+# Service levels for asd. A person sets them with `asd levels apply FILE`, at a terminal.
+# Apply again after editing: the same ID is updated. Leaving one out changes nothing; to drop one,
+# use `asd levels remove ID`. IDs are sent with metrics, so keep private names out of them.
+
+# An SLO is a target you set yourself: a share of events that must be good.
+[[slo]]
+id = "p1-fix-time"
+events = "bug.closed"                 # or task.closed, goal.closed, check.run
+where = { severity = "P1" }           # optional: a severity or a list, and under = "m-..."
+good = "time_to_close <= 24h"         # or time_to_claim, cycle_time
+                                      # goal.closed takes "first_pass", and check.run "passed"
+target = 0.90                         # 90% of them
+window = "28d"                        # looking back this far
+# min_events = 10                     # with fewer than this, it says nothing
+
+# An SLA is a promise to someone else: each bug has its own deadlines.
+# It covers bugs that come in from now on, and a later change covers only bugs after that.
+[[sla]]
+id = "client-p1"
+customer = "Example client"           # never sent anywhere except to your own clones
+where = { severity = "P1" }
+respond = "1h"                        # until the first claim
+resolve = "24h"                       # until it is closed
+pause_in = ["waiting"]                # the time to close stands still while it waits
+calendar = "24x7"
