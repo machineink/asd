@@ -404,6 +404,18 @@ impl Levels {
             .values()
             .any(|s| matches!(s.events, Subject::GoalClosed | Subject::CheckRun))
     }
+    /// The kinds of work whose history is needed.
+    pub fn kinds(&self) -> Vec<Kind> {
+        // Open bugs fix failing goals and checks, and promises are about bugs.
+        let tasks = self.slos.values().any(|s| s.events == Subject::TaskClosed);
+        let mut k = vec![Kind::Bug];
+        k.extend(tasks.then_some(Kind::Task));
+        k
+    }
+    /// How far back the longest window looks, in milliseconds.
+    pub fn longest(&self) -> i64 {
+        self.slos.values().map(|s| s.window.0).max().unwrap_or(0)
+    }
 }
 
 /// A change of an item's severity.
@@ -424,30 +436,40 @@ struct Story<'a> {
     severities: Vec<Severity<'a>>,
 }
 impl<'a> Story<'a> {
-    fn all(o: &Ordered<'a>) -> Vec<Story<'a>> {
+    fn new(item: &'a Item, at: i64) -> Self {
+        Story {
+            item,
+            opened: item.created_at.min(at),
+            arrived: at,
+            claimed: None,
+            states: vec![(at, State::Open)],
+            // Old logs lack the severity at filing. What it is now is the best there is.
+            severities: vec![Severity {
+                at,
+                is: item.severity.as_deref(),
+                by_person: true,
+            }],
+        }
+    }
+    fn all(o: &Ordered<'a>, kinds: &[Kind]) -> Vec<Story<'a>> {
         let mut by: HashMap<&str, Story> = HashMap::new();
         for e in &o.events {
             let item = o.items[e.item.as_str()];
-            if !item.kind.claimable() {
+            if !kinds.contains(&item.kind) {
                 continue;
             }
             let first = matches!(e.kind.as_str(), "created" | "imported");
             let s = by.entry(item.id.as_str()).or_insert_with(|| {
-                let opened = e.data["created_at"].as_i64().filter(|_| first);
-                let was = e.data["severity"].as_str().filter(|_| first);
-                Story {
-                    item,
-                    opened: opened.unwrap_or(item.created_at).min(e.at),
-                    arrived: e.at,
-                    claimed: None,
-                    states: vec![(e.at, State::Open)],
-                    // Old logs lack the severity at filing. What it is now is the best there is.
-                    severities: vec![Severity {
-                        at: e.at,
-                        is: was.or(item.severity.as_deref()),
-                        by_person: true,
-                    }],
+                let mut s = Story::new(item, if first { e.at } else { item.created_at });
+                if first {
+                    if let Some(at) = e.data["created_at"].as_i64() {
+                        s.opened = at.min(e.at);
+                    }
+                    if let Some(was) = e.data["severity"].as_str() {
+                        s.severities[0].is = Some(was);
+                    }
                 }
+                s
             });
             if let Some(to) = e.data["to"].as_str().and_then(State::parse) {
                 s.states.push((e.at, to));
@@ -466,6 +488,13 @@ impl<'a> Story<'a> {
                     }
                 }
                 _ => {}
+            }
+        }
+        // Nothing has happened yet to some open work, and that may be the problem.
+        for i in o.items.values() {
+            if kinds.contains(&i.kind) && !i.state.is_done() {
+                by.entry(i.id.as_str())
+                    .or_insert_with(|| Story::new(i, i.created_at));
             }
         }
         let mut all: Vec<Story> = by.into_values().collect();
@@ -877,7 +906,7 @@ fn promise(s: &Story, sla: &Sla, start: i64, now: i64) -> SlaItem {
 /// How every level is doing at `now`. The order of events makes no difference.
 pub fn report(log: &Log, levels: &Levels, now: i64) -> Report {
     let o = Ordered::new(log);
-    let stories = Story::all(&o);
+    let stories = Story::all(&o, &levels.kinds());
     let mut checks = Checks::default();
     for e in &o.events {
         checks.see(e);

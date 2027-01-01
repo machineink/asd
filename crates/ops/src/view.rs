@@ -218,14 +218,15 @@ pub fn status(p: &Project, id: Option<&str>) -> Out {
             .filter(|i| i.kind.claimable() && i.state == s)
             .count()
     };
+    let outline = graph::Outline::new(&items);
     let mut plans = vec![];
     let mut needs = vec![];
     for m in items
         .iter()
         .filter(|i| matches!(i.kind, Kind::Campaign | Kind::Mission))
     {
-        let below = p.store.subtree(&m.id)?;
-        let g = graph::progress(&below);
+        let below = outline.below(&m.id);
+        let g = graph::progress(below.iter().copied());
         let bugs = below
             .iter()
             .filter(|i| i.kind == Kind::Bug && !i.state.is_done())

@@ -5,6 +5,7 @@ use crate::{
 };
 use asd_check::CheckSpec;
 use asd_core::{
+    graph::Outline,
     model::{Item, Kind},
     state::{Action, State},
 };
@@ -157,19 +158,7 @@ impl Store {
     pub fn subtree(&self, id: &str) -> Result<Vec<Item>> {
         let items = all(&self.work)?;
         let mut out = vec![self.item(id)?];
-        let mut n = 0;
-        while n < out.len() {
-            let p = out[n].id.clone();
-            let mut kids: Vec<Item> = items
-                .iter()
-                .filter(|i| i.parent.as_deref() == Some(&p))
-                .cloned()
-                .collect();
-            kids.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
-            // Insert after the parent, so the list reads as an outline.
-            out.splice(n + 1..n + 1, kids);
-            n += 1;
-        }
+        out.extend(Outline::new(&items).below(id).into_iter().cloned());
         Ok(out)
     }
     /// Open an item and every draft below it, and trust their checks on this machine.

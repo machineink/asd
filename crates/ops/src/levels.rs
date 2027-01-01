@@ -24,12 +24,14 @@ pub const TEMPLATE: &str = include_str!("levels-template.toml");
 /// Most items listed for one level at a terminal.
 const SHOWN: usize = 20;
 
-/// What the levels need to know about each item. Only read when there is a level.
-const TYPES: [&str; 10] = [
+/// What the levels need to know about each bug. Only read when there is a level.
+const BUG_TYPES: [&str; 10] = [
     "created", "imported", "claim", "release", "wait", "resume", "cancel", "close", "reopen",
     "edit",
 ];
-const CHECK_TYPES: [&str; 3] = ["check-added", "check-removed", "check-run"];
+/// About each task. It has no severity and no promise, so its row says the rest.
+const TASK_TYPES: [&str; 4] = ["claim", "close", "reopen", "cancel"];
+const CHECK_TYPES: [&str; 4] = ["check-added", "check-removed", "check-run", "close"];
 
 pub fn template(file: Option<&Path>) -> Out {
     write_new(file, TEMPLATE)
@@ -42,15 +44,24 @@ pub fn all(p: &Project) -> Result<Levels, Fail> {
 
 /// How every level is doing. Without any level this costs one look at an index.
 pub fn going(p: &Project, t: i64) -> Result<Report, Fail> {
+    look(p, t, false)
+}
+/// With `ever`, promises also count bugs that were done long ago.
+fn look(p: &Project, t: i64, ever: bool) -> Result<Report, Fail> {
     let levels = all(p)?;
     if levels.is_empty() {
         return Ok(Report::default());
     }
-    let mut types = TYPES.to_vec();
-    if levels.needs_checks() {
-        types.extend(CHECK_TYPES);
+    // Work that was done before the longest window began counts for no target.
+    let since = (!ever).then(|| t - levels.longest());
+    let mut events = p.store.events_of(&[Kind::Bug], &BUG_TYPES, since)?;
+    if levels.kinds().contains(&Kind::Task) {
+        events.extend(p.store.events_of(&[Kind::Task], &TASK_TYPES, since)?);
     }
-    let (items, events) = (p.store.items()?, p.store.events(0, &types)?);
+    if levels.needs_checks() {
+        events.extend(p.store.events_of(&[Kind::Goal], &CHECK_TYPES, None)?);
+    }
+    let items = p.store.items()?;
     let log = Log {
         items: &items,
         links: &[],
@@ -429,7 +440,7 @@ fn sla_line(i: &SlaItem, t: i64) -> String {
 /// Every promise, and every bug that counts against it or still can.
 pub fn sla(p: &Project) -> Out {
     let t = now();
-    let r = going(p, t)?;
+    let r = look(p, t, true)?;
     let v = json!({"at": time::format(t), "slas": r.slas, "unreadable": r.unreadable});
     emit(&v, || {
         if r.slas.is_empty() && r.unreadable.is_empty() {

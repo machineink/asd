@@ -518,6 +518,33 @@ impl Store {
             .map(|r| read_event(r))
             .collect()
     }
+    /// Events of some kinds of items, in no particular order. With `since`, without items that
+    /// were done by then. Most work in an old project is, so this reads far less.
+    pub fn events_of(
+        &self,
+        kinds: &[Kind],
+        types: &[&str],
+        since: Option<i64>,
+    ) -> Result<Vec<Event>> {
+        let marks = |n: usize| vec!["?"; n].join(",");
+        let mut args: Vec<Val> = kinds.iter().map(|k| Val::from(k.as_str())).collect();
+        args.extend(types.iter().map(|t| Val::from(*t)));
+        let open = since.map_or("", |_| "AND (item.closed_at IS NULL OR item.closed_at > ?)");
+        args.extend(since.map(Val::from));
+        self.work
+            .query(
+                &format!(
+                    "SELECT event.id, item_id, at, actor, type, data FROM item JOIN event ON event.item_id = item.id
+                     WHERE item.kind IN ({}) AND type IN ({}) {open}",
+                    marks(kinds.len()),
+                    marks(types.len())
+                ),
+                &args,
+            )?
+            .iter()
+            .map(|r| read_event(r))
+            .collect()
+    }
     /// Every event about service levels. They are kept under `slo/ID` and `sla/ID`, which no item
     /// has, so this reads the index and not the log.
     pub fn level_events(&self) -> Result<Vec<Event>> {
