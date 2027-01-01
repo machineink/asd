@@ -19,7 +19,7 @@ export { decide, type Loop, type Next, type Seen } from "./settle.ts";
 export { atLeast, lookAtTree, readChecks } from "./asd.ts";
 
 /** The oldest asd this works with. */
-const NEEDS = "0.3.0";
+const NEEDS = "0.1.0";
 /** How often used tokens are recorded. Each turn would fill the log. */
 const USAGE_MS = 60_000;
 /** Longest a goal's checks may take before pi stops waiting. asd has its own limit for each. */

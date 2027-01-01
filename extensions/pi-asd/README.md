@@ -6,7 +6,7 @@
 asd setup pi --write      # adds the package to this project's .pi/settings.json
 ```
 
-or `pi install npm:@machineink/pi-asd`. It needs asd 0.3.0 or later on your PATH. In a folder without an asd project it does nothing.
+or `pi install npm:@machineink/pi-asd`. It needs asd 0.1.0 or later on your PATH. In a folder without an asd project it does nothing.
 
 ## What it does
 
