@@ -47,7 +47,9 @@ pub fn weeks(log: &Log, now: i64, n: usize) -> Vec<Week> {
             ..Week::default()
         })
         .collect();
-    let first = out.first().map_or(now, |w| w.start);
+    let Some(first) = out.first().map(|w| w.start) else {
+        return out;
+    };
     let slot = |at: i64| {
         (at >= first && at <= now)
             .then(|| usize::try_from((at - first) / WEEK).ok())
