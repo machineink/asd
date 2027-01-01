@@ -100,7 +100,7 @@ def git(*args):
 
 
 version = agent("version")
-if len(sys.argv) > 2 and version["version"] != sys.argv[2]:
+if len(sys.argv) > 2 and sys.argv[2] and version["version"] != sys.argv[2]:
     sys.exit(f"asd reports {version['version']}, expected {sys.argv[2]}")
 with tempfile.TemporaryDirectory() as d:
     os.chdir(d)

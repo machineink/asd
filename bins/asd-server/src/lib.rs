@@ -154,6 +154,8 @@ async fn guard(mut r: Request<Body>, next: Next) -> Response {
         ("referrer-policy", "no-referrer"),
         ("cross-origin-resource-policy", "same-origin"),
         ("cross-origin-opener-policy", "same-origin"),
+        // Everything comes from here, so this costs nothing, and WebKit warns without it.
+        ("cross-origin-embedder-policy", "require-corp"),
     ] {
         if let Ok(v) = HeaderValue::from_str(v) {
             h.insert(k, v);
