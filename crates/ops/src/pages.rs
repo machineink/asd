@@ -70,13 +70,15 @@ fn answer(r: &Report) -> Value {
     }
     for s in &r.slos {
         let to = json!({"level": s.slo.id});
+        // Whole percents are exact enough for a sentence.
+        let left = (s.remaining.unwrap_or(0.0) * 100.0).round();
         match s.budget {
             Budget::Spent => off.push(json!({
                 "text": format!("{} missed {} of {}, more than its target allows", s.slo.id, s.missed, s.total),
                 "to": to,
             })),
             Budget::AtRisk => risk.push(json!({
-                "text": format!("{} has {} of its error budget left", s.slo.id, levels::percent(s.remaining.unwrap_or(0.0))),
+                "text": format!("{} has {left}% of its error budget left", s.slo.id),
                 "to": to,
             })),
             _ => {}

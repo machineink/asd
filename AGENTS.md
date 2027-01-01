@@ -47,6 +47,8 @@ If the person asks for something that is not in asd, do it. You do not need a pl
 | `extensions/pi-asd` | The Pi extension, in TypeScript |
 | `crates/store` | Storage, leases, sync, and import and export |
 | `bins/asd` | The CLI, and what only a person can do. `src/guide.rs` is the manual |
+| `bins/asd-server` | The read-only server. What each page shows is in `crates/ops/src/pages.rs` |
+| `web` | The web view, in TypeScript with React. Its build is compiled into `asd-server` |
 | `plans/` | Plan files. `plans/phase-4.toml` is the current work |
 | `.internal/specs`, `.internal/plans` | The specification, and the code-level plan for each phase |
 | `knowledge/` | What the project knows, as an akb bundle. Start at `knowledge/index.md` |
@@ -58,7 +60,7 @@ If the person asks for something that is not in asd, do it. You do not need a pl
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo test -p asd-store -p asd --no-default-features --features sqlite
+cargo test -p asd-store -p asd -p asd-server --no-default-features --features sqlite
 ```
 
 - Write the test first, and see it fail. A bug fix needs a test that fails without it.
@@ -66,6 +68,9 @@ cargo test -p asd-store -p asd --no-default-features --features sqlite
 - Both storage engines must pass.
 - Changed `extensions/pi-asd`? Also run `cargo build -p asd`, then `npm ci`, `npm run typecheck` and
   `npm test` there.
+- Changed `web` or `crates/ops/src/pages.rs`? Run `npm ci` and `npm run build` in `web`, then
+  `cargo build -p asd -p asd-server`, then `npm test` in `web`. Look at the page as well, in light
+  and dark and on a narrow screen.
 - Do not weaken a check or edit a test to make it pass. Say what is wrong instead.
 
 ## Git

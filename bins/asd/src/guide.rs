@@ -219,6 +219,8 @@ How time is counted:
 - An agent can raise a severity but not escape a level by lowering it. Only a person can.
 - Work that is already late counts as a miss while it is open, and if it is cancelled.
 
+A person can see all this in a browser: `asd-server`, and then http://127.0.0.1:7337. It only reads.
+
 If a bug cannot make its deadline, say so early with `asd note`, and tell a person.
 ",
     ),

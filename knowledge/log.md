@@ -131,3 +131,4 @@
 * **Update**: Metrics are built, so their concepts describe what exists.
 * **Creation**: [Service level commands](cli/cmd-levels.md) by akb/0.1.0
 * **Update**: Service levels are built, so their concepts describe what exists.
+* **Update**: The web view is built and phase 4 is done, so their concepts describe what exists.
