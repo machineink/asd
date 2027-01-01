@@ -443,4 +443,4 @@ jobs:
           if npm view "@machineink/pi-asd@$VERSION" version > /dev/null 2>&1; then
             echo "::notice::@machineink/pi-asd@$VERSION is already published"; exit 0
           fi
-          npm publish "assets/pi-asd-$VERSION.tgz" --access public --provenance --tag "$tag"
+          npm publish "./assets/pi-asd-$VERSION.tgz" --access public --provenance --tag "$tag"
