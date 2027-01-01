@@ -1,6 +1,8 @@
 //! Delivery metrics, calculated from the event log. The same log always gives the same numbers.
 //! Only [`send`] does I/O, and nothing else reads the clock.
 
+mod checks;
+pub mod levels;
 mod metrics;
 pub mod otlp;
 pub mod prometheus;
@@ -61,6 +63,17 @@ impl<'a> Ordered<'a> {
             causes,
             events,
         }
+    }
+    /// Is `id` somewhere below `top`, or `top` itself?
+    pub fn under(&self, id: &str, top: &str) -> bool {
+        let (mut at, mut seen) = (Some(id), HashSet::new());
+        while let Some(i) = at.filter(|i| seen.insert(*i)) {
+            if i == top {
+                return true;
+            }
+            at = self.items.get(i).and_then(|i| i.parent.as_deref());
+        }
+        false
     }
     /// The mission an item belongs to, or is.
     pub fn mission(&self, id: &str) -> Option<&'a str> {

@@ -66,6 +66,14 @@ pub struct KnowledgeSpec {
     pub knowledge: String,
 }
 
+/// A service level that must be on target.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MetricSpec {
+    /// The SLO's ID.
+    pub metric: String,
+}
+
 /// Any check, as written in a plan and as stored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -76,14 +84,17 @@ pub enum CheckSpec {
     Manual(ManualSpec),
     /// The state of a knowledge bundle.
     Knowledge(KnowledgeSpec),
+    /// How the work itself is going.
+    Metric(MetricSpec),
 }
 impl CheckSpec {
-    /// `command`, `manual` or `knowledge`.
+    /// `command`, `manual`, `knowledge` or `metric`.
     pub fn kind(&self) -> &'static str {
         match self {
             CheckSpec::Command(_) => "command",
             CheckSpec::Manual(_) => "manual",
             CheckSpec::Knowledge(_) => "knowledge",
+            CheckSpec::Metric(_) => "metric",
         }
     }
     /// Hash of the definition.
@@ -92,6 +103,7 @@ impl CheckSpec {
             CheckSpec::Command(c) => c.hash(),
             CheckSpec::Manual(m) => sha(m),
             CheckSpec::Knowledge(k) => sha(k),
+            CheckSpec::Metric(m) => sha(m),
         }
     }
     /// One line for a person to read before approving.
@@ -108,6 +120,7 @@ impl CheckSpec {
                 "the knowledge in {} has no errors or broken links",
                 k.knowledge
             ),
+            CheckSpec::Metric(m) => format!("the service level {} is not missed", m.metric),
         }
     }
 }

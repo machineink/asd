@@ -3,7 +3,7 @@
 use crate::Fail;
 use crate::plan::{argv, knowledge_check};
 use crate::project;
-use asd_check::{CheckSpec, CommandSpec, ManualSpec};
+use asd_check::{CheckSpec, CommandSpec, ManualSpec, MetricSpec};
 use asd_core::model::Kind;
 use asd_store::{Edit, Entry};
 use schemars::JsonSchema;
@@ -157,7 +157,7 @@ pub struct Task {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(
     untagged,
-    expecting = "a check is a command, { run = \"...\" } with optional expect, timeout and optional, { ask = \"...\" }, or { knowledge = \"folder\" }"
+    expecting = "a check is a command, { run = \"...\" } with optional expect, timeout and optional, { ask = \"...\" }, { knowledge = \"folder\" }, or { metric = \"slo-id\" }"
 )]
 pub enum Check {
     /// A command that must exit 0. Never run by a shell.
@@ -168,6 +168,18 @@ pub enum Check {
     Ask(Ask),
     /// A knowledge bundle that must have no errors.
     Knowledge(Know),
+    /// A service level that must not be missed.
+    Metric(Level),
+}
+/// A service level that must not be missed. A person sets it with `asd levels apply`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Level {
+    /// The SLO's ID.
+    pub metric: String,
+    /// Report it, but do not require it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub optional: bool,
 }
 /// A knowledge bundle that must have no errors.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -241,11 +253,21 @@ impl Check {
                 !a.optional,
             ),
             Check::Knowledge(k) => (knowledge_check(&k.knowledge)?, !k.optional),
+            Check::Metric(m) => (
+                CheckSpec::Metric(MetricSpec {
+                    metric: m.metric.clone(),
+                }),
+                !m.optional,
+            ),
         })
     }
     /// The shortest way to write a stored check.
     pub fn from_spec(spec: &CheckSpec, required: bool) -> Check {
         match spec {
+            CheckSpec::Metric(m) => Check::Metric(Level {
+                metric: m.metric.clone(),
+                optional: !required,
+            }),
             CheckSpec::Knowledge(k) => Check::Knowledge(Know {
                 knowledge: k.knowledge.clone(),
                 optional: !required,

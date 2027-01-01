@@ -518,6 +518,43 @@ impl Store {
             .map(|r| read_event(r))
             .collect()
     }
+    /// Every event about service levels. They are kept under `slo/ID` and `sla/ID`, which no item
+    /// has, so this reads the index and not the log.
+    pub fn level_events(&self) -> Result<Vec<Event>> {
+        self.work
+            .query(
+                &format!("SELECT {EVENT} FROM event WHERE item_id >= 'sl' AND item_id < 'sm' ORDER BY at, id"),
+                &[],
+            )?
+            .iter()
+            .map(|r| read_event(r))
+            .collect()
+    }
+    /// Set service levels, all or none. `name` is `slo/ID` or `sla/ID`, and `None` removes it.
+    pub fn set_levels(
+        &self,
+        levels: &[(String, Option<Value>)],
+        now: i64,
+        actor: &str,
+    ) -> Result<()> {
+        if !is_person(actor) {
+            return Err(StoreError::PersonOnly("setting a service level"));
+        }
+        self.work.tx(|db| {
+            for (name, data) in levels {
+                if !name.starts_with("slo/") && !name.starts_with("sla/") {
+                    return rule(format!("{name:?} is not slo/ID or sla/ID"));
+                }
+                let (kind, data) = match data {
+                    Some(d) => ("level-set", d.clone()),
+                    None => ("level-removed", json!({})),
+                };
+                guard("service level", &data.to_string(), MAX_TEXT)?;
+                event(db, name, now, actor, kind, &data)?;
+            }
+            Ok(())
+        })
+    }
     /// Change fields. An approved campaign, mission or goal is changed only by a person.
     pub fn edit(&self, id: &str, e: &Edit, now: i64, actor: &str) -> Result<Item> {
         self.work.tx(|db| edit_in(db, id, e, now, actor))

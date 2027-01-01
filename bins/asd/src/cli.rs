@@ -144,16 +144,19 @@ pub enum CheckCmd {
         #[arg(
             long,
             value_name = "COMMAND",
-            required_unless_present_any = ["manual", "knowledge"],
-            conflicts_with_all = ["manual", "knowledge"]
+            required_unless_present_any = ["manual", "knowledge", "metric"],
+            conflicts_with_all = ["manual", "knowledge", "metric"]
         )]
         command: Option<String>,
         /// Question a person must answer.
-        #[arg(long, value_name = "QUESTION", conflicts_with = "knowledge")]
+        #[arg(long, value_name = "QUESTION", conflicts_with_all = ["knowledge", "metric"])]
         manual: Option<String>,
         /// Folder of a knowledge bundle that must have no errors.
-        #[arg(long, value_name = "FOLDER")]
+        #[arg(long, value_name = "FOLDER", conflicts_with = "metric")]
         knowledge: Option<String>,
+        /// ID of an SLO that must not be missed.
+        #[arg(long, value_name = "SLO")]
+        metric: Option<String>,
         /// Exit code that counts as a pass.
         #[arg(long, default_value_t = 0)]
         expect: i32,
@@ -231,6 +234,25 @@ pub enum ExportFormat {
     Beads,
     /// Work as RDF, in the asd ontology.
     Turtle,
+}
+/// Service levels.
+#[derive(Debug, Subcommand)]
+pub enum LevelsCmd {
+    /// Print an example with comments, or write it to a new file.
+    New {
+        /// File to create.
+        file: Option<PathBuf>,
+    },
+    /// Set the service levels in a file, after showing what changes. Person only.
+    Apply {
+        /// TOML file.
+        file: PathBuf,
+    },
+    /// Drop a service level. Person only.
+    Remove {
+        /// Its ID, such as p1-fix-time.
+        id: String,
+    },
 }
 /// Metrics.
 #[derive(Debug, Subcommand)]
@@ -452,6 +474,13 @@ pub enum Command {
         #[command(subcommand)]
         command: Option<MetricsCmd>,
     },
+    /// Show each target (SLO), how much of its error budget is left, and what missed it.
+    Slo,
+    /// Show each promise (SLA), the bugs it covers, and when they are due.
+    Sla,
+    /// Service levels: targets and promises, set by a person.
+    #[command(subcommand)]
+    Levels(LevelsCmd),
     /// Record the tokens a model used on an item.
     Usage {
         /// Item.

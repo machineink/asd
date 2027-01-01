@@ -7,7 +7,7 @@ use clap::{ArgAction, Command, CommandFactory};
 use serde_json::{Value, json};
 
 /// Commands that change nothing.
-const READ_ONLY: [&str; 15] = [
+const READ_ONLY: [&str; 17] = [
     "version",
     "guide",
     "plan diff",
@@ -22,10 +22,18 @@ const READ_ONLY: [&str; 15] = [
     "conflict list",
     "knowledge status",
     "metrics show",
+    "slo",
+    "sla",
     "query",
 ];
 /// Commands only a person can run, at a terminal.
-const PERSON_ONLY: [&str; 3] = ["approve", "accept", "check pass"];
+const PERSON_ONLY: [&str; 5] = [
+    "approve",
+    "accept",
+    "check pass",
+    "levels apply",
+    "levels remove",
+];
 
 fn exit_codes(path: &str) -> Vec<i32> {
     let mut v = vec![exit::OK];

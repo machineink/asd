@@ -24,9 +24,15 @@ pub fn would_cycle(edges: &Blocks, blocked: &str, blocker: &str) -> bool {
     false
 }
 
-/// Claimable work in order: priority, then age, then ID.
-/// `live` holds items with an unexpired lease.
-pub fn ready<'a>(items: &'a [Item], edges: &Blocks, live: &HashSet<String>) -> Vec<&'a Item> {
+/// Claimable work in order: `first`, then priority, then age, then ID.
+/// `live` holds items with an unexpired lease. `first` ranks items that cannot wait, lowest first;
+/// any others come after them. Being urgent never unblocks anything.
+pub fn ready<'a>(
+    items: &'a [Item],
+    edges: &Blocks,
+    live: &HashSet<String>,
+    first: &HashMap<String, i64>,
+) -> Vec<&'a Item> {
     let by_id: HashMap<&str, &Item> = items.iter().map(|i| (i.id.as_str(), i)).collect();
     let held: HashSet<&str> = edges
         .iter()
@@ -51,7 +57,11 @@ pub fn ready<'a>(items: &'a [Item], edges: &Blocks, live: &HashSet<String>) -> V
         .filter(|i| i.kind.claimable() && matches!(i.state, State::Open | State::InProgress))
         .filter(|i| !live.contains(&i.id) && !held.contains(i.id.as_str()) && path_open(i))
         .collect();
-    out.sort_by(|a, b| (a.priority, a.created_at, &a.id).cmp(&(b.priority, b.created_at, &b.id)));
+    let rank = |i: &Item| first.get(&i.id).copied().unwrap_or(i64::MAX);
+    out.sort_by(|a, b| {
+        let key = |i: &Item| (rank(i), i.priority, i.created_at);
+        key(a).cmp(&key(b)).then_with(|| a.id.cmp(&b.id))
+    });
     out
 }
 
@@ -110,18 +120,42 @@ mod tests {
     #[test]
     fn orders_by_priority_and_hides_blocked_and_leased() {
         let t = tree(State::Open);
-        assert_eq!(ids(ready(&t, &[], &HashSet::new())), ["t2", "t1"]);
-        assert_eq!(ids(ready(&t, &[e("t2", "t1")], &HashSet::new())), ["t1"]);
         assert_eq!(
-            ids(ready(&t, &[], &HashSet::from(["t2".to_string()]))),
+            ids(ready(&t, &[], &HashSet::new(), &HashMap::new())),
+            ["t2", "t1"]
+        );
+        assert_eq!(
+            ids(ready(
+                &t,
+                &[e("t2", "t1")],
+                &HashSet::new(),
+                &HashMap::new()
+            )),
             ["t1"]
         );
-        assert!(ready(&t, &[e("g", "missing")], &HashSet::new()).is_empty());
+        assert_eq!(
+            ids(ready(
+                &t,
+                &[],
+                &HashSet::from(["t2".to_string()]),
+                &HashMap::new()
+            )),
+            ["t1"]
+        );
+        assert!(ready(&t, &[e("g", "missing")], &HashSet::new(), &HashMap::new()).is_empty());
+    }
+    #[test]
+    fn urgent_work_comes_first_but_is_still_blocked() {
+        let t = tree(State::Open);
+        let first = HashMap::from([("t1".to_string(), 7)]);
+        let live = HashSet::new();
+        assert_eq!(ids(ready(&t, &[], &live, &first)), ["t1", "t2"]);
+        assert_eq!(ids(ready(&t, &[e("t1", "t2")], &live, &first)), ["t2"]);
     }
     #[test]
     fn draft_or_waiting_parents_hide_work() {
-        assert!(ready(&tree(State::Draft), &[], &HashSet::new()).is_empty());
-        assert!(ready(&tree(State::Waiting), &[], &HashSet::new()).is_empty());
+        assert!(ready(&tree(State::Draft), &[], &HashSet::new(), &HashMap::new()).is_empty());
+        assert!(ready(&tree(State::Waiting), &[], &HashSet::new(), &HashMap::new()).is_empty());
     }
     #[test]
     fn finds_cycles() {

@@ -1,7 +1,7 @@
 //! Reading: show, list, status, ready.
 
 use crate::project::{Project, now};
-use crate::{Fail, Out, clean, emit, line};
+use crate::{Fail, Out, clean, emit, levels, line};
 use asd_core::{
     graph,
     model::{Item, Kind},
@@ -181,10 +181,28 @@ pub fn list(p: &Project, kind: Option<Kind>, state: Option<State>, under: Option
 }
 
 pub fn ready(p: &Project, limit: usize) -> Out {
-    let all = p.store.ready(now())?;
+    let t = now();
+    let going = levels::going(p, t)?;
+    let all = p.store.ready_first(t, &going.ranks())?;
     let shown = &all[..all.len().min(limit)];
-    let v = json!({"items": shown.iter().map(item_json).collect::<Vec<_>>(), "total": all.len()});
-    emit(&v, || rows(shown, "Nothing is ready. See asd status."))
+    let why = |i: &Item| going.first.get(&i.id).map(|u| u.because.as_str());
+    let items: Vec<Value> = shown
+        .iter()
+        .map(|i| {
+            let mut v = item_json(i);
+            if let Some(w) = why(i) {
+                v["because"] = json!(w);
+            }
+            v
+        })
+        .collect();
+    emit(&json!({"items": items, "total": all.len()}), || {
+        if shown.is_empty() {
+            return "Nothing is ready. See asd status.".into();
+        }
+        let of = |i: &Item| row(i) + &why(i).map_or(String::new(), |w| format!("  ({w})"));
+        shown.iter().map(of).collect::<Vec<_>>().join("\n")
+    })
 }
 
 pub fn status(p: &Project, id: Option<&str>) -> Out {
@@ -256,19 +274,35 @@ pub fn status(p: &Project, id: Option<&str>) -> Out {
         .filter(|i| within.contains(i.id.as_str()))
         .map(|i| i.id)
         .collect();
-    let v = json!({
+    let going = levels::going(p, t)?;
+    let headline = levels::headline(&going);
+    let claimed = |c: &Claim| {
+        let mut v = claim_json(c, false);
+        if let Some((due, level)) = going.due(&c.item) {
+            v["due"] = json!(time::format(due));
+            v["level"] = json!(level);
+        }
+        v
+    };
+    let mut v = json!({
         "items": items.len(),
         "ready": ready,
         "work": {"open": count(State::Open), "in_progress": count(State::InProgress), "waiting": count(State::Waiting), "closed": count(State::Closed), "cancelled": count(State::Cancelled)},
         "plans": plans,
         "needs_person": needs,
-        "claims": claims.iter().map(|c| claim_json(c, false)).collect::<Vec<_>>(),
+        "claims": claims.iter().map(claimed).collect::<Vec<_>>(),
         "claimed_elsewhere": elsewhere,
     });
+    if let Some((h, _)) = &headline {
+        v["levels"] = h.clone();
+    }
     emit(&v, || {
         let s = |v: &Value, k: &str| line(v[k].as_str().unwrap_or_default());
+        let top = headline
+            .as_ref()
+            .map_or(String::new(), |h| format!("{}\n", h.1));
         let mut o = format!(
-            "{ready} ready, {} in progress, {} waiting, {} closed\n",
+            "{top}{ready} ready, {} in progress, {} waiting, {} closed\n",
             count(State::InProgress),
             count(State::Waiting),
             count(State::Closed)

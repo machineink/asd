@@ -5,8 +5,8 @@
 
 use crate::manifest::TEMPLATE;
 use crate::project::{Project, now};
-use crate::work;
 use crate::{Out, Reply, clean};
+use crate::{levels, work};
 use asd_core::{
     model::{Item, Kind},
     state::State,
@@ -223,6 +223,7 @@ pub fn prime(p: &Project, goal: Option<&str>, about: About, budget: usize) -> Ou
         .into_iter()
         .filter(|c| c.actor == p.actor && p.actor != "agent:unknown")
         .collect();
+    let going = levels::going(p, t)?;
     let mut o = RULES.to_string();
     if p.config.knowledge.is_some() {
         o = o.replacen(LAST, &format!("{LAST}{LEARN}"), 1);
@@ -249,6 +250,13 @@ pub fn prime(p: &Project, goal: Option<&str>, about: About, budget: usize) -> Ou
             c.item,
             time::format(c.expires_at)
         );
+        if let Some((due, level)) = going.due(&c.item) {
+            let late = if due < t { " It is late." } else { "" };
+            o += &format!(
+                "It is due at {} under the SLA {level}.{late}\n",
+                time::format(due)
+            );
+        }
     }
     if let Some(m) = goal
         .as_ref()
@@ -282,7 +290,7 @@ pub fn prime(p: &Project, goal: Option<&str>, about: About, budget: usize) -> Ou
         o += &describe(p, w, room);
     }
     if work.is_none() {
-        let ready = p.store.ready(t)?;
+        let ready = p.store.ready_first(t, &going.ranks())?;
         o += "\n## Ready to claim\n\n";
         if ready.is_empty() {
             let drafts = p.store.items()?.iter().any(|i| i.state == State::Draft);
@@ -293,7 +301,9 @@ pub fn prime(p: &Project, goal: Option<&str>, about: About, budget: usize) -> Ou
             };
         }
         for i in ready.iter().take(5) {
-            o += &format!("- {} (P{} {})\n", i.id, i.priority, i.kind.as_str());
+            let why = going.first.get(&i.id);
+            let why = why.map_or(String::new(), |u| format!(", first because {}", u.because));
+            o += &format!("- {} (P{} {}{why})\n", i.id, i.priority, i.kind.as_str());
             o += &data("title", &author(p, &i.id), &cut(&i.title, 200));
         }
     }

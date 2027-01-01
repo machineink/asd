@@ -7,13 +7,13 @@ use asd_core::{
     state::State,
 };
 use asd_ops::{
-    Fail, Out, Project, emit, exit, learn, line, parse_actor,
+    Fail, Out, Project, emit, exit, learn, levels, line, parse_actor,
     project::{git, now},
     view::item_json,
     work,
 };
 use asd_store::{RunRecord, StoreError};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     io::{BufRead, IsTerminal, Write},
@@ -117,7 +117,7 @@ pub fn approve(p: &Project, id: &str) -> Out {
             let verb = match c.spec {
                 CheckSpec::Command(_) => "runs ",
                 CheckSpec::Manual(_) => "",
-                CheckSpec::Knowledge(_) => "checks that ",
+                CheckSpec::Knowledge(_) | CheckSpec::Metric(_) => "checks that ",
             };
             eprintln!("{pad}    {verb}{}{new}", line(&c.spec.describe()));
             hashes.push(c.hash);
@@ -160,6 +160,64 @@ pub fn accept(p: &Project, id: &str) -> Out {
         text += &format!("\n{}", t.replacen("Learned", "Summary", 1));
     }
     emit(&v, || text)
+}
+
+fn show(c: &levels::Change) {
+    let (kind, id) = c.name.split_once('/').unwrap_or_default();
+    eprintln!("  {} {} {id}", c.verb(), kind.to_uppercase());
+    for (head, text) in [("was", &c.was), ("is ", &c.is)] {
+        if let Some(t) = text {
+            eprintln!("    {head} {}", line(t));
+        }
+    }
+    if !c.easier.is_empty() {
+        eprintln!("    EASIER TO MEET: {}", c.easier.join("; "));
+    }
+    if let Some(n) = &c.note {
+        eprintln!("    {n}");
+    }
+}
+fn save(p: &Project, changes: &[levels::Change]) -> Result<Value, Fail> {
+    let set: Vec<_> = changes
+        .iter()
+        .map(|c| (c.name.clone(), c.to.clone()))
+        .collect();
+    p.store.set_levels(&set, now(), &p.actor)?;
+    p.tidy();
+    let c: Vec<_> = changes.iter().map(levels::Change::json).collect();
+    Ok(json!({"changes": c}))
+}
+
+pub fn apply_levels(p: &Project, file: &Path) -> Out {
+    require(&p.actor, "setting service levels")?;
+    let changes = levels::changes(p, &levels::read(file)?)?;
+    if changes.is_empty() {
+        return emit(&json!({"changes": []}), || "Nothing to change.".into());
+    }
+    eprintln!("These service levels change:\n");
+    changes.iter().for_each(show);
+    eprintln!();
+    let easier = changes.iter().filter(|c| !c.easier.is_empty()).count();
+    let q = match easier {
+        0 => format!("This sets {} service level(s).", changes.len()),
+        n => format!(
+            "This sets {} service level(s), and makes {n} easier to meet.",
+            changes.len()
+        ),
+    };
+    confirm(&q, "apply")?;
+    let v = save(p, &changes)?;
+    emit(&v, || format!("Set {} service level(s).", changes.len()))
+}
+
+pub fn remove_level(p: &Project, id: &str) -> Out {
+    require(&p.actor, "removing a service level")?;
+    let c = levels::removal(p, id)?;
+    show(&c);
+    eprintln!();
+    confirm("Nothing will be measured against it any more.", id)?;
+    let v = save(p, std::slice::from_ref(&c))?;
+    emit(&v, || format!("Removed {id}"))
 }
 
 /// Take a claim from whoever holds it.

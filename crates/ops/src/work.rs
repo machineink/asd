@@ -2,7 +2,7 @@
 
 use crate::project::{Project, duration, now};
 use crate::view::{claim_json, item_json};
-use crate::{Fail, Out, emit, learn, line};
+use crate::{Fail, Out, check, emit, learn, levels, line};
 use asd_core::{
     model::{Item, Kind},
     state::Action,
@@ -48,7 +48,8 @@ pub fn claim(p: &Project, id: Option<&str>, ttl_arg: Option<&str>) -> Out {
             )));
         }
     }
-    let Some((i, c)) = p.store.claim(id, &p.actor, t, ms)? else {
+    let going = levels::going(p, t)?;
+    let Some((i, c)) = p.store.claim_first(id, &p.actor, t, ms, &going.ranks())? else {
         let Some(id) = id else {
             return emit(&json!({"item": null}), || {
                 "Nothing is ready. See asd status.".into()
@@ -64,15 +65,23 @@ pub fn claim(p: &Project, id: Option<&str>, ttl_arg: Option<&str>) -> Out {
         ));
     };
     p.tidy();
-    let v = json!({"item": item_json(&i), "token": c.token, "actor": c.actor, "expires_at": time::format(c.expires_at)});
+    let mut v = json!({"item": item_json(&i), "token": c.token, "actor": c.actor, "expires_at": time::format(c.expires_at)});
+    let why = going.first.get(&i.id).map(|u| u.because.as_str());
+    if let Some(w) = why {
+        v["because"] = json!(w);
+    }
     emit(&v, || {
-        format!(
+        let mut o = format!(
             "{} {}\nClaimed until {}. Token {}",
             i.id,
             line(&i.title),
             time::format(c.expires_at),
             c.token
-        )
+        );
+        if let Some(w) = why {
+            o += &format!("\nFirst because: {w}");
+        }
+        o
     })
 }
 
@@ -169,7 +178,16 @@ fn finish(
     let i = p.store.item(id)?;
     match i.kind {
         Kind::Goal => {
-            return Ok(p.store.close_goal(id, &p.tree(), now(), &p.actor)?);
+            let why = if i.state.is_done() {
+                vec![]
+            } else {
+                check::measure_again(p, id)?
+            };
+            let r = p.store.close_goal(id, &p.tree(), now(), &p.actor);
+            return r.map_err(|e| match why.join("; ") {
+                w if w.is_empty() => e.into(),
+                w => Fail::from(e).hint(w),
+            });
         }
         Kind::Mission | Kind::Campaign => {
             return Err(

@@ -131,6 +131,7 @@ pub fn triples(w: &Work) -> Vec<Triple> {
                 CheckSpec::Command(_) => "CommandCheck",
                 CheckSpec::Manual(_) => "ManualCheck",
                 CheckSpec::Knowledge(_) => "KnowledgeCheck",
+                CheckSpec::Metric(_) => "MetricCheck",
             },
         );
         o.text(&s, known(IDENTIFIER), &c.id);
