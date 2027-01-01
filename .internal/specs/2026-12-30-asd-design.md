@@ -227,6 +227,7 @@ Commands are short, never prompt an agent, and never open an editor.
 | `asd learn` | Records knowledge without closing anything |
 | `asd knowledge init, status` | Creates or adopts a bundle; shows what is known and what is waiting |
 | `asd query` | Answers SPARQL over live work and knowledge |
+| `asd metrics show, push`, `asd usage` | Prints or sends delivery metrics; records tokens and cost |
 | `asd status [ID]` | Shows progress, blockers and service levels |
 | `asd slo`, `asd sla` | Defines and reports commitments |
 | `asd sync`, `asd conflict` | Shares work and resolves conflicts |
@@ -436,7 +437,7 @@ Cost per goal is a report, not a metric, because item IDs would create too many 
 - Every exporter of a project sends the same series with the same values, because all read the same log. One is enough.
 - Commands send nothing, so a collector can never fail or delay one. The exporter builds spans from the log: a mission is a trace, with goals, turns of work and check runs inside.
 - Titles, text, commands and names of people or agents are never sent.
-- OpenTelemetry’s own `gen_ai` names are still marked as in development, so `asd` uses its own and maps them at export.
+- OpenTelemetry’s own `gen_ai` names are still marked as in development, so `asd` uses its own.
 
 ### SLOs
 

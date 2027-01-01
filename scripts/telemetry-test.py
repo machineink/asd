@@ -19,8 +19,9 @@ import time
 import urllib.parse
 import urllib.request
 
-COLLECTOR = "otel/opentelemetry-collector-contrib:0.159.0"
-PROMETHEUS = "prom/prometheus:v3.13.7"
+# By digest, so that what ran yesterday runs today.
+COLLECTOR = "otel/opentelemetry-collector-contrib:0.159.0@sha256:1f2c54a30e713fac6b3ae77a1ec84010c2007e29ced8ec666214fc2f6739c1cc"
+PROMETHEUS = "prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9"
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASD = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "target/debug/asd")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith(("ASD_", "OTEL_"))}
@@ -203,8 +204,6 @@ def main():
         q = "http://127.0.0.1:9090/api/v1/query?" + urllib.parse.urlencode({"query": "asd_bug_opened_total"})
         r = until("Prometheus", lambda: json.loads(get(q))["data"]["result"])
         assert r[0]["metric"]["severity"] == "P1" and r[0]["value"][1] == "1", r
-        for image in (COLLECTOR, PROMETHEUS):
-            print(subprocess.run(["docker", "inspect", "--format", "{{index .RepoDigests 0}}", image], capture_output=True, text=True).stdout.strip())
         print(f"{len(want)} series and {len(spans)} spans: the collector, Prometheus and a restored copy agree")
     except BaseException:
         for n in ("asd-otel", "asd-prom"):
