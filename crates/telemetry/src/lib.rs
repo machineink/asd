@@ -8,8 +8,10 @@ pub mod otlp;
 pub mod prometheus;
 pub mod send;
 pub mod spans;
+mod weeks;
 
 pub use metrics::{BUCKETS, Metric, Point, Value, metrics};
+pub use weeks::{Week, weeks};
 
 use asd_core::model::{Item, Kind};
 use asd_store::Event;
@@ -74,6 +76,11 @@ impl<'a> Ordered<'a> {
             at = self.items.get(i).and_then(|i| i.parent.as_deref());
         }
         false
+    }
+    /// The mission a bug came from: that of its cause, or else its own.
+    pub fn origin(&self, id: &str) -> Option<&'a str> {
+        let cause = self.causes.get(id).and_then(|c| self.mission(c));
+        cause.or_else(|| self.mission(id))
     }
     /// The mission an item belongs to, or is.
     pub fn mission(&self, id: &str) -> Option<&'a str> {

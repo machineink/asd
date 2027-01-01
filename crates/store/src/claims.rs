@@ -67,8 +67,28 @@ impl Store {
             })
             .collect()
     }
+    /// Work still in progress whose lease on this machine ran out, with who had it and until when.
+    pub fn lapsed(&self, now: i64) -> Result<Vec<Claim>> {
+        let rows = self.local.query(
+            "SELECT item_id, actor, token, expires_at FROM claim WHERE expires_at <= ? ORDER BY expires_at DESC",
+            &[now.into()],
+        )?;
+        let mut out = vec![];
+        for r in rows {
+            let item = r[0].text()?;
+            if self.item(&item).is_ok_and(|i| i.state == State::InProgress) {
+                out.push(Claim {
+                    item,
+                    actor: r[1].text()?,
+                    token: r[2].text()?,
+                    expires_at: r[3].int()?,
+                });
+            }
+        }
+        Ok(out)
+    }
     /// In progress, but with no lease here: claimed on another machine.
-    fn elsewhere(&self, items: &[Item]) -> Result<Vec<Item>> {
+    pub fn elsewhere(&self, items: &[Item]) -> Result<Vec<Item>> {
         let here = self
             .local
             .query("SELECT item_id FROM claim", &[])?
@@ -91,10 +111,19 @@ impl Store {
     }
     /// The same, with items that cannot wait before the others. See [`graph::ready`].
     pub fn ready_first(&self, now: i64, first: &HashMap<String, i64>) -> Result<Vec<Item>> {
-        let (items, blocks) = (self.items()?, self.blocks()?);
+        self.ready_among(&self.items()?, now, first)
+    }
+    /// The same, for a caller that has read every item already.
+    pub fn ready_among(
+        &self,
+        items: &[Item],
+        now: i64,
+        first: &HashMap<String, i64>,
+    ) -> Result<Vec<Item>> {
+        let blocks = self.blocks()?;
         let mut held: HashSet<String> = self.leases(now)?.into_iter().map(|c| c.item).collect();
-        held.extend(self.elsewhere(&items)?.into_iter().map(|i| i.id));
-        Ok(graph::ready(&items, &blocks, &held, first)
+        held.extend(self.elsewhere(items)?.into_iter().map(|i| i.id));
+        Ok(graph::ready(items, &blocks, &held, first)
             .into_iter()
             .cloned()
             .collect())

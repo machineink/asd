@@ -9,6 +9,7 @@ members = [
     "crates/ops",
     "crates/mcp",
     "bins/asd",
+    "bins/asd-server",
 ]
 
 [workspace.package]
@@ -39,9 +40,11 @@ akb-memory = { git = "https://github.com/machineink/akb", rev = "51c9ba448628f83
 akb-ontology = { git = "https://github.com/machineink/akb", rev = "51c9ba448628f8342b241f3438e45f5ea934c0b8" }
 akb-rdf = { git = "https://github.com/machineink/akb", rev = "51c9ba448628f8342b241f3438e45f5ea934c0b8", default-features = false, features = ["oxigraph"] }
 
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 clap = { version = "4.6", features = ["derive", "env", "wrap_help"] }
 doltlite = "=0.51.21"
 expectrl = "0.7"
+futures-util = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 getrandom = "0.3"
 oxrdf = "0.3"
 opentelemetry-proto = { version = "0.33", default-features = false, features = ["gen-tonic-messages", "metrics", "trace", "with-serde"] }

@@ -8,6 +8,7 @@ pub mod learn;
 pub mod levels;
 pub mod manifest;
 pub mod metrics;
+pub mod pages;
 pub mod plan;
 pub mod prime;
 pub mod project;

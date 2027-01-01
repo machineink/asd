@@ -44,10 +44,16 @@ pub fn all(p: &Project) -> Result<Levels, Fail> {
 
 /// How every level is doing. Without any level this costs one look at an index.
 pub fn going(p: &Project, t: i64) -> Result<Report, Fail> {
-    look(p, t, false)
+    look(p, t, false, None)
 }
-/// With `ever`, promises also count bugs that were done long ago.
-fn look(p: &Project, t: i64, ever: bool) -> Result<Report, Fail> {
+/// With `ever`, promises also count bugs that were done long ago. `items` is every item, if the
+/// caller has them.
+pub(crate) fn look(
+    p: &Project,
+    t: i64,
+    ever: bool,
+    items: Option<&[Item]>,
+) -> Result<Report, Fail> {
     let levels = all(p)?;
     if levels.is_empty() {
         return Ok(Report::default());
@@ -61,9 +67,12 @@ fn look(p: &Project, t: i64, ever: bool) -> Result<Report, Fail> {
     if levels.needs_checks() {
         events.extend(p.store.events_of(&[Kind::Goal], &CHECK_TYPES, None)?);
     }
-    let items = p.store.items()?;
+    let read = match items {
+        Some(_) => vec![],
+        None => p.store.items()?,
+    };
     let log = Log {
-        items: &items,
+        items: items.unwrap_or(&read),
         links: &[],
         events: &events,
     };
@@ -144,7 +153,7 @@ fn filter(f: &Filter) -> String {
     }
     o
 }
-fn percent(v: f64) -> String {
+pub(crate) fn percent(v: f64) -> String {
     format!("{}%", (v * 10_000.0).round() / 100.0)
 }
 fn slo_words(s: &Slo) -> String {
@@ -440,7 +449,7 @@ fn sla_line(i: &SlaItem, t: i64) -> String {
 /// Every promise, and every bug that counts against it or still can.
 pub fn sla(p: &Project) -> Out {
     let t = now();
-    let r = look(p, t, true)?;
+    let r = look(p, t, true, None)?;
     let v = json!({"at": time::format(t), "slas": r.slas, "unreadable": r.unreadable});
     emit(&v, || {
         if r.slas.is_empty() && r.unreadable.is_empty() {

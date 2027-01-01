@@ -545,6 +545,10 @@ impl Store {
             .map(|r| read_event(r))
             .collect()
     }
+    /// How many events there are. It changes with every change that is shared.
+    pub fn event_count(&self) -> Result<i64> {
+        self.work.query("SELECT count(*) FROM event", &[])?[0][0].int()
+    }
     /// Every event about service levels. They are kept under `slo/ID` and `sla/ID`, which no item
     /// has, so this reads the index and not the log.
     pub fn level_events(&self) -> Result<Vec<Event>> {

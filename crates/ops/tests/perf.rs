@@ -1,6 +1,6 @@
 //! Timing with service levels, on a year of work: 10,000 items and about 50,000 events.
 //! Run with `--release --ignored --nocapture`.
-use asd_ops::{Project, plan, view, work};
+use asd_ops::{Project, pages, plan, view, work};
 use asd_store::{Db, Val};
 use serde_json::{Value, json};
 use std::{path::Path, process::Command, time::Instant};
@@ -111,7 +111,7 @@ fn fill(dir: &Path, now: i64) {
 
 #[test]
 #[ignore = "slow: builds 10,000 items"]
-fn ready_and_claim_stay_quick_with_levels() {
+fn commands_and_pages_stay_quick_with_levels() {
     let d = tempfile::tempdir().unwrap();
     let git = |a: &[&str]| {
         assert!(
@@ -170,4 +170,27 @@ fn ready_and_claim_stay_quick_with_levels() {
     let because = first["items"][0]["because"].as_str().unwrap();
     assert!(because.starts_with("sla client due"), "{first}");
     time("with levels,");
+
+    // The web view keeps the project open.
+    let p = open();
+    type Page = fn(&Project) -> Result<Value, asd_ops::Fail>;
+    let all: [(&str, Page); 5] = [
+        ("overview", pages::overview),
+        ("mission", |p| pages::mission(p, "m-00490")),
+        ("item", |p| pages::item(p, "b-08820")),
+        ("agents", pages::agents),
+        ("quality", pages::quality),
+    ];
+    for (name, page) in all {
+        let mut took: Vec<u128> = (0..20)
+            .map(|_| {
+                let t = Instant::now();
+                page(&p).unwrap();
+                t.elapsed().as_millis()
+            })
+            .collect();
+        took.sort_unstable();
+        println!("page {name}: p50 {} ms, p95 {} ms", took[10], took[19]);
+        assert!(took[19] <= 300, "{name}");
+    }
 }
