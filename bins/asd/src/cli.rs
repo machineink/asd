@@ -86,7 +86,8 @@ pub enum MakeBug {
         /// P0 (critical) to P4.
         #[arg(long)]
         severity: String,
-        /// The task or bug that caused it.
+        /// The task, bug, goal or mission that caused it. Bugs found after a mission was accepted
+        /// are only counted as escaped if this is known.
         #[arg(long, value_name = "ID")]
         caused_by: Option<String>,
     },
@@ -423,6 +424,29 @@ pub enum Command {
         id: String,
         /// The note, or - for stdin.
         note: String,
+    },
+    /// Record the tokens a model used on an item.
+    Usage {
+        /// Item.
+        id: String,
+        /// The model's name.
+        #[arg(long)]
+        model: String,
+        /// Tokens read, without those from a cache.
+        #[arg(long, default_value_t = 0)]
+        input: u32,
+        /// Tokens written.
+        #[arg(long, default_value_t = 0)]
+        output: u32,
+        /// Tokens read from a cache.
+        #[arg(long, default_value_t = 0)]
+        cache_read: u32,
+        /// Tokens put in a cache.
+        #[arg(long, default_value_t = 0)]
+        cache_write: u32,
+        /// What it cost in US dollars, if known.
+        #[arg(long, value_name = "USD")]
+        cost: Option<f64>,
     },
     /// Pause an item that needs something from outside.
     Wait {

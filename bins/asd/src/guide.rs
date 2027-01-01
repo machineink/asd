@@ -321,6 +321,12 @@ const COMMANDS: &[Entry] = &[
         ],
     ),
     (
+        "usage",
+        "work",
+        "Counts since the last time, not totals. asd show adds them up. The Pi extension does this.",
+        &["asd usage t-4mw0c --model claude-opus-5-6 --input 1200 --output 300 --cost 0.02"],
+    ),
+    (
         "wait",
         "claims",
         "Ends the claim. Say what would let the work continue.",

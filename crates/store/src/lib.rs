@@ -18,7 +18,7 @@ use asd_core::{
     model::{Item, Kind, make_id},
     state::{Action, Illegal, State, step},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -112,6 +112,45 @@ pub struct Event {
     #[serde(rename = "type")]
     pub kind: String,
     pub data: Value,
+}
+
+const EVENT: &str = "id, item_id, at, actor, type, data";
+fn read_event(r: &[Val]) -> Result<Event> {
+    Ok(Event {
+        id: r[0].text()?,
+        item: r[1].text()?,
+        at: r[2].int()?,
+        actor: r[3].text()?,
+        kind: r[4].text()?,
+        data: serde_json::from_str(&r[5].text()?)
+            .map_err(|e| StoreError::Corrupt(format!("event data: {e}")))?,
+    })
+}
+
+/// What a model used. Cost only if the harness reports one.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[allow(missing_docs)]
+pub struct Usage {
+    pub model: String,
+    #[serde(default)]
+    pub input: u32,
+    #[serde(default)]
+    pub output: u32,
+    #[serde(default)]
+    pub cache_read: u32,
+    #[serde(default)]
+    pub cache_write: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
+}
+impl Usage {
+    /// Tokens of every kind.
+    pub fn total(&self) -> u64 {
+        [self.input, self.output, self.cache_read, self.cache_write]
+            .map(u64::from)
+            .iter()
+            .sum()
+    }
 }
 
 /// An open project.
@@ -414,21 +453,13 @@ impl Store {
     pub fn history(&self, id: &str, limit: i64) -> Result<Vec<Event>> {
         self.work
             .query(
-                "SELECT id, item_id, at, actor, type, data FROM event WHERE item_id = ? ORDER BY at DESC, id DESC LIMIT ?",
+                &format!(
+                    "SELECT {EVENT} FROM event WHERE item_id = ? ORDER BY at DESC, id DESC LIMIT ?"
+                ),
                 &[id.into(), limit.into()],
             )?
             .iter()
-            .map(|r| {
-                Ok(Event {
-                    id: r[0].text()?,
-                    item: r[1].text()?,
-                    at: r[2].int()?,
-                    actor: r[3].text()?,
-                    kind: r[4].text()?,
-                    data: serde_json::from_str(&r[5].text()?)
-                        .map_err(|e| StoreError::Corrupt(format!("event data: {e}")))?,
-                })
-            })
+            .map(|r| read_event(r))
             .collect()
     }
     /// Record that `blocker` blocks `blocked`.
@@ -449,6 +480,42 @@ impl Store {
             get(db, id)?;
             event(db, id, now, actor, "note", &json!({"text": text}))
         })
+    }
+    /// Record what a model used while working on an item.
+    pub fn usage(&self, id: &str, u: &Usage, now: i64, actor: &str) -> Result<()> {
+        let ok = |c: char| c.is_ascii_alphanumeric() || "._:/@-".contains(c);
+        if u.model.is_empty() || u.model.len() > 64 || !u.model.chars().all(ok) {
+            return rule("a model name has at most 64 letters, digits and . _ : / @ -");
+        }
+        if u.cost_usd.is_some_and(|c| !c.is_finite() || c < 0.0) {
+            return rule("a cost is a number of dollars, 0 or more");
+        }
+        if u.total() == 0 && u.cost_usd.is_none() {
+            return rule("usage needs tokens or a cost");
+        }
+        self.work.tx(|db| {
+            get(db, id)?;
+            event(db, id, now, actor, "usage", &json!(u))
+        })
+    }
+    /// Events from `since` on, oldest first. Without `types`, all except notes, which are long
+    /// and measure nothing.
+    pub fn events(&self, since: i64, types: &[&str]) -> Result<Vec<Event>> {
+        let of = if types.is_empty() {
+            "type <> 'note'".to_string()
+        } else {
+            format!("type IN ({})", vec!["?"; types.len()].join(","))
+        };
+        let mut args: Vec<Val> = vec![since.into()];
+        args.extend(types.iter().map(|t| Val::from(*t)));
+        self.work
+            .query(
+                &format!("SELECT {EVENT} FROM event WHERE at >= ? AND {of} ORDER BY at, id"),
+                &args,
+            )?
+            .iter()
+            .map(|r| read_event(r))
+            .collect()
     }
     /// Change fields. An approved campaign, mission or goal is changed only by a person.
     pub fn edit(&self, id: &str, e: &Edit, now: i64, actor: &str) -> Result<Item> {

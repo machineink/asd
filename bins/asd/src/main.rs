@@ -22,7 +22,7 @@ use asd_ops::{
     project::now,
     share, view, work,
 };
-use asd_store::Edit;
+use asd_store::{Edit, Usage};
 use clap::{CommandFactory, Parser};
 use serde_json::json;
 use std::{io::Read, path::Path, sync::atomic::AtomicBool};
@@ -271,6 +271,25 @@ fn run(cli: Cli) -> Out {
         Command::Release { id, token, .. } => work::release(&p, &id, token.value),
         Command::Note { id, note } if note == "-" => work::note(&p, &id, stdin()?.trim_end()),
         Command::Note { id, note } => work::note(&p, &id, &note),
+        Command::Usage {
+            id,
+            model,
+            input,
+            output,
+            cache_read,
+            cache_write,
+            cost,
+        } => {
+            let u = Usage {
+                model,
+                input,
+                output,
+                cache_read,
+                cache_write,
+                cost_usd: cost,
+            };
+            work::usage(&p, &id, &u)
+        }
         Command::Wait { id, reason, token } => {
             work::with_reason(&p, &id, Action::Wait, &reason, token.value)
         }
