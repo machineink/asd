@@ -10,4 +10,4 @@ Directory: `components/`
 * [asd-ops](asd-ops.md) - What each command does, shared by the command line and the MCP server. It prints nothing and asks nothing.
 * [asd-server (planned)](asd-server.md) - The planned second binary: web view, HTTP API, HTTP MCP, sign-in and metrics endpoint.
 * [asd-store](asd-store.md) - Storage for asd: items, dependencies, the event log, leases, checks, sync, plans and JSONL exchange, applying asd-core's rules inside transactions.
-* [asd-telemetry (planned)](asd-telemetry.md) - The planned crate that derives metrics and spans from the event log and exports them over OTLP.
+* [asd-telemetry](asd-telemetry.md) - Turns the event log into delivery metrics and spans, and sends them to an OpenTelemetry collector.

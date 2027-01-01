@@ -302,7 +302,7 @@ fn tokens_and_cost_by_model_with_a_limit_on_models() {
 #[test]
 fn items_are_counted_as_they_are_now() {
     let f = base();
-    assert_eq!(f.get("asd.item.count", "kind=task,state=open"), Some(1.0));
+    assert_eq!(f.get("asd.items", "kind=task,state=open"), Some(1.0));
 }
 
 #[test]

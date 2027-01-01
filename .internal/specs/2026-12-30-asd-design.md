@@ -410,17 +410,18 @@ Every metric is calculated from the event log, so it can be rebuilt and checked.
 
 | Metric | Type | Definition |
 | --- | --- | --- |
-| `asd.item.count` | Gauge | Items by kind and state |
-| `asd.task.lead_time` | Histogram, seconds | Opened to closed |
-| `asd.task.cycle_time` | Histogram, seconds | First claim to closed |
+| `asd.items` | Gauge | Items by kind and state |
+| `asd.task.lead_time` | Histogram, seconds | Opened to first closed |
+| `asd.task.cycle_time` | Histogram, seconds | First claim to first closed |
 | `asd.goal.first_pass_ratio` | Gauge | Goals whose first full check run passed, divided by goals met |
 | `asd.check.runs` | Counter | Check runs by kind and outcome |
-| `asd.claim.expired` | Counter | Claims lost to expiry |
+| `asd.claim.expired` | Counter | Claims lost to expiry and taken over |
 | `asd.bug.opened`, `asd.bug.closed` | Counter | Bugs by severity |
 | `asd.bug.rate` | Gauge | Bugs opened divided by tasks closed, over 28 days |
-| `asd.bug.escape_ratio` | Gauge | Bugs found after mission acceptance, divided by all bugs opened |
-| `asd.bug.time_to_close` | Histogram, seconds | Opened to closed, by severity |
-| `asd.rework.ratio` | Gauge | Tasks reopened divided by tasks closed |
+| `asd.bug.escape_ratio` | Gauge | Bugs found after mission acceptance, divided by bugs whose mission is known |
+| `asd.bug.unattributed` | Gauge | Bugs whose mission is not known |
+| `asd.bug.time_to_close` | Histogram, seconds | Opened to first closed, by severity |
+| `asd.rework.ratio` | Gauge | Tasks reopened divided by tasks closed, over 28 days |
 | `asd.agent.tokens` | Counter | Tokens by model and direction |
 | `asd.agent.cost` | Counter, USD | Cost reported by the harness |
 | `asd.sla.breaches` | Counter | SLA commitments missed |
@@ -432,8 +433,9 @@ Cost per goal is a report, not a metric, because item IDs would create too many 
 
 - `asd-server` exports metrics over OTLP and offers `/metrics` for Prometheus.
 - `asd metrics push` does the same once, for cron or CI.
-- Only one exporter per project should run, or totals would double.
-- Commands send spans when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. A collector failure never fails or noticeably delays a command.
+- Every exporter of a project sends the same series with the same values, because all read the same log. One is enough.
+- Commands send nothing, so a collector can never fail or delay one. The exporter builds spans from the log: a mission is a trace, with goals, turns of work and check runs inside.
+- Titles, text, commands and names of people or agents are never sent.
 - OpenTelemetry’s own `gen_ai` names are still marked as in development, so `asd` uses its own and maps them at export.
 
 ### SLOs

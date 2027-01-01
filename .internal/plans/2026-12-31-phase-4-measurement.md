@@ -94,7 +94,7 @@ impl Store {
 - `created` and `imported` events hold kind, priority and severity. Events without them still work
 - `asd usage T --model M --input N --output N [--cost USD]` records numbers, and `asd show` adds them up for an item and everything under it
 - `asd bug new --caused-by` also takes a goal or a mission
-- A Pi session that is killed loses at most one turn's tokens
+- A Pi session that is killed loses at most a minute's tokens
 
 - [ ] **Step 1: Write the failing tests.** `log.rs` creates one item of each kind and checks the event data. It then removes the new fields from a stored event and checks that `events` still returns it.
 - [ ] **Step 2:** Add the fields where the events are written, `tree.rs:128` and `Importer::make`:
@@ -129,8 +129,8 @@ pub fn metrics(log: &Log, now: i64) -> Vec<Metric>;
 
 | Metric | Rule |
 | --- | --- |
-| Lead time | `created` to the last `close`. An imported item starts when its source says it was made |
-| Cycle time | First `claim` to the last `close` |
+| Lead time | `created` to the first `close`. An imported item starts when its source says it was made |
+| Cycle time | First `claim` to the first `close` |
 | Closed | `close` events only. Cancelled work is not closed, and work imported as closed is not counted |
 | `asd.goal.first_pass_ratio` | The first result of each required check was a pass, divided by goals closed |
 | `asd.claim.expired` | A `claim` on an item that was already in progress. One that nobody takes over is not counted until somebody does |
@@ -138,7 +138,7 @@ pub fn metrics(log: &Log, now: i64) -> Vec<Metric>;
 | `asd.bug.escape_ratio` | Its cause was in a mission accepted before the bug was filed, divided by bugs whose mission is known. The rest are counted in `asd.bug.unattributed` |
 | `asd.bug.rate`, `asd.rework.ratio` | The 28 days before `now` |
 | Ratios with nothing to divide by | Left out, not zero |
-| `asd.agent.tokens`, `cost` | At most 50 models by use, then `other` |
+| `asd.agent.tokens`, `cost` | The first 50 models seen, then `other` |
 
 Buckets, in seconds: 60, 300, 900, 3600, 14400, 43200, 86400, 259200, 604800, 2592000.
 
@@ -409,6 +409,20 @@ It also pushes over OTLP once a minute when an endpoint is set.
 **Third pull request: Tasks 8 to 11.**
 
 ---
+
+## Changed while building
+
+| Planned | Built | Why |
+| --- | --- | --- |
+| Durations end at the last close | At the first close | A reopened task would take back a number already sent, and a total that falls reads as a restart. Rework shows what happens after |
+| The 50 most used models have their own series | The first 50 seen | The same reason |
+| `asd.item.count` | `asd.items` | Prometheus keeps names that end in `_count` for histograms. `promtool` refused it |
+| Pi records tokens each turn | Once a minute, and when a task closes | Each turn would fill the log: 50 events for one task |
+| Input and output tokens | Also tokens read from and written to a cache | They are most of the tokens an agent uses |
+| A check's run is in the log | Its duration too | A span needs a start |
+| `asd metrics --format` | `asd metrics show --format`; `asd metrics` alone still works | The guide and schema describe commands that do one thing |
+| Every finished span is sent | Those of the last 7 days | Most backends refuse older ones |
+| Version 0.3.0 at the end | At the start | The Pi extension needs `asd usage`, and must say so |
 
 ## Order
 

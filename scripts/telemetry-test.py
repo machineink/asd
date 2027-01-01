@@ -203,6 +203,8 @@ def main():
         q = "http://127.0.0.1:9090/api/v1/query?" + urllib.parse.urlencode({"query": "asd_bug_opened_total"})
         r = until("Prometheus", lambda: json.loads(get(q))["data"]["result"])
         assert r[0]["metric"]["severity"] == "P1" and r[0]["value"][1] == "1", r
+        for image in (COLLECTOR, PROMETHEUS):
+            print(subprocess.run(["docker", "inspect", "--format", "{{index .RepoDigests 0}}", image], capture_output=True, text=True).stdout.strip())
         print(f"{len(want)} series and {len(spans)} spans: the collector, Prometheus and a restored copy agree")
     except BaseException:
         for n in ("asd-otel", "asd-prom"):

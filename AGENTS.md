@@ -42,11 +42,12 @@ If the person asks for something that is not in asd, do it. You do not need a pl
 | `crates/check` | Runs a goal's commands |
 | `crates/ops` | What each command does. Prints nothing |
 | `crates/knowledge` | The only crate that uses akb: recall, lessons, the check, the graph |
+| `crates/telemetry` | Metrics and spans, calculated from the log. Only `send.rs` does I/O |
 | `crates/mcp` | The MCP server. Each tool calls `crates/ops` |
 | `extensions/pi-asd` | The Pi extension, in TypeScript |
 | `crates/store` | Storage, leases, sync, and import and export |
 | `bins/asd` | The CLI, and what only a person can do. `src/guide.rs` is the manual |
-| `plans/` | Plan files. `plans/phase-2-exit.toml` is the current work |
+| `plans/` | Plan files. `plans/phase-4.toml` is the current work |
 | `.internal/specs`, `.internal/plans` | The specification, and the code-level plan for each phase |
 | `knowledge/` | What the project knows, as an akb bundle. Start at `knowledge/index.md` |
 | `docs/ARCHITECTURE.md` | How the parts fit |

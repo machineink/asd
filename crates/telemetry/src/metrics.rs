@@ -336,7 +336,7 @@ pub fn metrics(log: &Log, now: i64) -> Vec<Metric> {
     };
     vec![
         m(
-            "asd.item.count",
+            "asd.items",
             "{item}",
             "Items by kind and state, now.",
             count.points(gauge),

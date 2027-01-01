@@ -9,6 +9,7 @@ Directory: `cli/`
 * [Check commands](cmd-check.md) - Manage goal checks: check add, run, pass and list.
 * [Harness commands](cmd-harness.md) - `asd setup` shows how to connect a coding agent, and `asd mcp` serves it tools.
 * [Knowledge commands](cmd-knowledge.md) - `asd learn`, `asd knowledge init|status` and `asd query`: keep what was learned and ask about it.
+* [Metrics commands](cmd-metrics.md) - `asd metrics show` and `push`, and `asd usage`, which records the tokens behind them.
 * [Planning commands](cmd-planning.md) - Create, plan, edit, approve and accept work: init, new, plan, edit, approve, accept.
 * [Reading commands](cmd-reading.md) - Read work: show, list, status, ready and prime.
 * [Sharing commands](cmd-sharing.md) - Share and exchange work: sync, conflict list and resolve, import beads, export.
