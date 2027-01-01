@@ -8,7 +8,7 @@ tags:
   - phase-2
 generated:
   by: akb/0.1.0
-  at: 2026-12-31T20:30:00Z
+  at: 2027-01-01T04:00:00Z
 status: stable
 sources:
   - id: s1
@@ -38,10 +38,10 @@ links:
 |---|---|
 | `session_start` | Checks the asd version, names the session, registers `asd mcp` |
 | `before_agent_start` | Adds `asd prime`, only when it changed |
-| `turn_end` | Renews a claim that is running out |
+| `turn_end` | Renews a claim that is running out; records the tokens used, once a minute and when a task closes |
 | `session_compact` | Shows everything again before the next prompt |
 | `agent_before_settle` | Decides whether the agent is finished |
-| `session_shutdown` | Notes the tokens used; gives back a task with nothing done |
+| `session_shutdown` | Gives back a task with nothing done |
 
 # When it sends the agent back
 

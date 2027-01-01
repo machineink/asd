@@ -18,7 +18,9 @@ export { decide, type Loop, type Next, type Seen } from "./settle.ts";
 export { atLeast, lookAtTree, readChecks } from "./asd.ts";
 
 /** The oldest asd this works with. */
-const NEEDS = "0.2.0";
+const NEEDS = "0.3.0";
+/** How often used tokens are recorded. Each turn would fill the log. */
+const USAGE_MS = 60_000;
 /** Longest a goal's checks may take before pi stops waiting. asd has its own limit for each. */
 const CHECKS_MS = 60 * 60_000;
 
@@ -37,14 +39,22 @@ interface Session {
   /** Chosen with /goal, or the goal of the last claimed work. */
   goal?: string;
   held?: Held;
-  /** The last item held, for the token total. */
-  worked?: string;
   lastPrime?: string;
   loop: Loop;
   loopGoal?: string;
   /** The project when the prompt arrived. If nothing moved, the prompt was not about work. */
   before?: string;
-  tokens: number;
+  /** Tokens not recorded yet, by item and model. */
+  used: Map<string, Used>;
+  recorded: number;
+}
+interface Used {
+  item: string;
+  model: string;
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
   cost: number;
 }
 
@@ -98,10 +108,34 @@ export function createExtension(deps: Deps = {}) {
       const { tree } = await lookAtTree(exec, pwd);
       const parent = typeof i.parent === "string" && i.parent.startsWith("g-") ? i.parent : undefined;
       x.held = { item: c.item, goal: parent, expires, ttl: Math.max(expires - Date.now(), 60_000), tree };
-      x.worked = c.item;
       if (parent) x.goal = parent;
     };
     let pwd = process.cwd();
+
+    /** Count what a turn used for the item it worked on. */
+    const count = (x: Session, item: string | undefined, message: any) => {
+      const u = message?.usage;
+      if (!item || !u) return;
+      // asd takes plain names only, and a provider can call a model anything.
+      const model = String(message.model ?? "unknown").replace(/[^A-Za-z0-9._:/@-]/g, "-").slice(0, 64) || "unknown";
+      const key = `${item} ${model}`;
+      const t = x.used.get(key) ?? { item, model, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
+      for (const k of ["input", "output", "cacheRead", "cacheWrite"] as const) t[k] += Math.max(0, Math.round(u[k] ?? 0));
+      t.cost += Math.max(0, u.cost?.total ?? 0);
+      x.used.set(key, t);
+    };
+    const record = async (x: Session) => {
+      const all = [...x.used.values()];
+      // Cleared first: recording twice would be worse than losing a minute.
+      x.used.clear();
+      x.recorded = Date.now();
+      for (const t of all) {
+        if (t.input + t.output + t.cacheRead + t.cacheWrite === 0) continue;
+        const args = ["usage", t.item, `--model=${t.model}`, `--input=${t.input}`, `--output=${t.output}`, `--cache-read=${t.cacheRead}`, `--cache-write=${t.cacheWrite}`];
+        if (t.cost > 0) args.push(`--cost=${t.cost.toFixed(6)}`);
+        await x.asd.json(args);
+      }
+    };
 
     const footer = (x: Session, ctx: ExtensionContext, checks?: string) => {
       if (!ctx.hasUI) return;
@@ -131,7 +165,7 @@ export function createExtension(deps: Deps = {}) {
           throw new Error(`${e.message}. Install asd, or remove this extension: https://github.com/machineink/asd#install`);
         });
         if (!atLeast(String(v.version), NEEDS)) throw new Error(`this extension needs asd ${NEEDS} or later, and found ${v.version}`);
-        const x: Session = { asd, settings, loop: { tries: 0 }, tokens: 0, cost: 0 };
+        const x: Session = { asd, settings, loop: { tries: 0 }, used: new Map(), recorded: Date.now() };
         try {
           await refresh(x);
         } catch (e) {
@@ -179,11 +213,12 @@ export function createExtension(deps: Deps = {}) {
     pi.on("turn_end", async (event, ctx) => {
       const x = s;
       if (!x) return;
-      const usage = (event.message as any).usage;
-      x.tokens += usage?.totalTokens ?? 0;
-      x.cost += usage?.cost?.total ?? 0;
       await guard(ctx, async () => {
+        const before = x.held?.item;
         await refresh(x);
+        // The turn that closes a task belongs to that task, and so does the one that claims it.
+        count(x, before ?? x.held?.item, event.message);
+        if (Date.now() - x.recorded >= USAGE_MS || (before && before !== x.held?.item)) await record(x);
         const h = x.held;
         if (h && h.expires - Date.now() < h.ttl / 2) {
           const v = await x.asd.json(["renew", h.item]);
@@ -271,6 +306,7 @@ export function createExtension(deps: Deps = {}) {
       if (!x || event.reason === "reload") return;
       await guard(ctx, async () => {
         await refresh(x);
+        await record(x);
         const h = x.held;
         // Nothing was done, so somebody else can have it now instead of when the claim runs out.
         if (h && (await lookAtTree(exec, pwd)).tree === h.tree) {
@@ -279,12 +315,7 @@ export function createExtension(deps: Deps = {}) {
           const since = (i.history ?? []).slice(0, Math.max(0, claimed));
           if (!since.some((e: any) => e.type === "note")) {
             await x.asd.json(["release", h.item]);
-            return;
           }
-        }
-        if (x.worked && x.tokens > 0) {
-          const cost = x.cost > 0 ? `, $${x.cost.toFixed(2)}` : "";
-          await x.asd.json(["note", x.worked, `This pi session used ${x.tokens} tokens${cost}.`]);
         }
       });
     });

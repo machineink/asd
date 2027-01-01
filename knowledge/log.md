@@ -127,3 +127,5 @@
 * **Creation**: [Knowledge commands](cli/cmd-knowledge.md) by akb/0.1.0
 * **Creation**: [Harness commands](cli/cmd-harness.md) by akb/0.1.0
 * **Update**: Phase 2 is built, so its concepts describe what exists.
+* **Creation**: [Metrics commands](cli/cmd-metrics.md) by akb/0.1.0
+* **Update**: Metrics are built, so their concepts describe what exists.

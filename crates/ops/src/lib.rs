@@ -6,6 +6,7 @@ pub mod doctor;
 pub mod graph;
 pub mod learn;
 pub mod manifest;
+pub mod metrics;
 pub mod plan;
 pub mod prime;
 pub mod project;

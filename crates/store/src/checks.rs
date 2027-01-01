@@ -306,7 +306,7 @@ impl Store {
                 now,
                 actor,
                 "check-run",
-                &json!({"check": r.check, "outcome": r.outcome, "head": r.tree.head, "dirty": r.tree.dirty}),
+                &json!({"check": r.check, "outcome": r.outcome, "head": r.tree.head, "dirty": r.tree.dirty, "duration_ms": r.duration_ms}),
             )
         })
     }

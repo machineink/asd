@@ -13,7 +13,6 @@ use std::path::PathBuf;
 #[command(
     name = "asd",
     version,
-    disable_version_flag = true,
     propagate_version = true,
     arg_required_else_help = false
 )]
@@ -86,7 +85,8 @@ pub enum MakeBug {
         /// P0 (critical) to P4.
         #[arg(long)]
         severity: String,
-        /// The task or bug that caused it.
+        /// The task, bug, goal or mission that caused it. Bugs found after a mission was accepted
+        /// are only counted as escaped if this is known.
         #[arg(long, value_name = "ID")]
         caused_by: Option<String>,
     },
@@ -231,6 +231,28 @@ pub enum ExportFormat {
     Beads,
     /// Work as RDF, in the asd ontology.
     Turtle,
+}
+/// Metrics.
+#[derive(Debug, Subcommand)]
+pub enum MetricsCmd {
+    /// Print every metric.
+    Show {
+        /// How to print them.
+        #[arg(long, value_enum, default_value = "plain")]
+        format: MetricsFormat,
+    },
+    /// Send metrics and new spans to an OpenTelemetry collector, once.
+    Push,
+}
+/// Metrics format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum MetricsFormat {
+    /// A table at a terminal, JSON otherwise.
+    Plain,
+    /// OpenTelemetry's JSON.
+    Otlp,
+    /// Prometheus's text format.
+    Prometheus,
 }
 /// What an agent is about to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -423,6 +445,35 @@ pub enum Command {
         id: String,
         /// The note, or - for stdin.
         note: String,
+    },
+    /// Lead time, bug rates, tokens and cost, calculated from the log. Alone, it shows them.
+    Metrics {
+        /// Show them or send them.
+        #[command(subcommand)]
+        command: Option<MetricsCmd>,
+    },
+    /// Record the tokens a model used on an item.
+    Usage {
+        /// Item.
+        id: String,
+        /// The model's name.
+        #[arg(long)]
+        model: String,
+        /// Tokens read, without those from a cache.
+        #[arg(long, default_value_t = 0)]
+        input: u32,
+        /// Tokens written.
+        #[arg(long, default_value_t = 0)]
+        output: u32,
+        /// Tokens read from a cache.
+        #[arg(long, default_value_t = 0)]
+        cache_read: u32,
+        /// Tokens put in a cache.
+        #[arg(long, default_value_t = 0)]
+        cache_write: u32,
+        /// What it cost in US dollars, if known.
+        #[arg(long, value_name = "USD")]
+        cost: Option<f64>,
     },
     /// Pause an item that needs something from outside.
     Wait {

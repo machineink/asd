@@ -8,7 +8,7 @@ A command-line tool for coding agents to plan, claim, verify and close work, and
 - **They learn.** An agent leaves behind what the next one needs, and the next one sees it when it fits.
 - **No server.** Work lives in one embedded, versioned database that clones can sync and merge.
 
-**Status:** 0.2.0, phases 1 and 2: the command line, knowledge, the MCP server and the Pi extension. Packages are built and tested, but nothing is published yet. Metrics, service levels and the web view come in later phases: see the [specification](.internal/specs/2026-12-30-asd-design.md).
+**Status:** 0.3.0 in progress. The command line, knowledge, the MCP server, the Pi extension and metrics work. Packages are built and tested, but nothing is published yet. Service levels and the web view come next: see the [specification](.internal/specs/2026-12-30-asd-design.md).
 
 ## Work model
 
@@ -183,6 +183,24 @@ asd query 'SELECT ?lesson WHERE {
 
 Everything else works without a bundle.
 
+## Metrics
+
+```console
+$ asd metrics show
+asd.task.lead_time                        42 done, 1d 6h on average
+asd.goal.first_pass_ratio                 0.71
+asd.bug.escape_ratio                      0.12
+asd.agent.tokens direction=input model=…  1804210
+```
+
+Lead and cycle time, first-pass ratio, check runs, bug rates and escapes, rework, tokens and cost. Each is calculated from the log every time, so the same log gives the same numbers on any machine. Its JSON says exactly what each one counts, and `asd show ID` adds up tokens and cost for an item and everything under it.
+
+- **OpenTelemetry:** `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 asd metrics push`, from cron or CI. A mission becomes a trace, with its goals, each turn of work and each check run inside. Sending twice changes no total.
+- **Prometheus:** scrape the collector, or write `asd metrics show --format prometheus` to a file for node_exporter.
+- **Private:** titles, text, commands and names of people or agents are never sent. IDs are, on spans only.
+
+Two things need help. File a bug with `--caused-by` and the task, goal or mission behind it, or nobody can tell whether it escaped. Tokens come from the Pi extension, or from `asd usage` in any other harness.
+
 ## Commands
 
 | Command | Description |
@@ -197,6 +215,7 @@ Everything else works without a bundle.
 | `asd dep add A --blocks B` | Order work |
 | `asd check add\|run\|pass\|list` | Goal checks. `pass` is person only |
 | `asd learn`, `asd knowledge init\|status`, `asd query` | Keep and ask about what is known |
+| `asd metrics show\|push`, `asd usage` | Delivery metrics, and the tokens behind them |
 | `asd setup HARNESS`, `asd mcp` | Connect a coding agent |
 | `asd sync`, `asd conflict list\|resolve` | Share work between clones |
 | `asd import beads FILE`, `asd export` | JSONL in and out, and RDF out |
@@ -229,11 +248,11 @@ Epics become missions with a goal for their tasks. Imported missions are drafts:
 - **Stored text is untrusted,** and so is knowledge. `asd prime` marks it as data and escapes it. Terminal output has control characters removed.
 - **Secrets are refused** in titles, bodies, notes and checks when they match a known format. This is a safety net, not a guarantee.
 - **Known limit:** an agent with full shell access runs as the same user as you. It could imitate a person at a terminal or edit the database. Person-only commands prevent mistakes, not a determined attacker. Signed-in approval comes with the server. The MCP server alone does not give an agent a shell.
-- **A cloned repository cannot choose what runs.** The Pi extension ignores a program named in a project's own settings.
+- **A cloned repository cannot choose what runs.** The Pi extension ignores a program named in a project's own settings, and `asd metrics push` never reads where to send from the project.
 
 ## Crates
 
-<p align="center"><img src="docs/diagrams/crates.svg" alt="Crate dependency graph: the asd binary uses asd-mcp and asd-ops, then asd-knowledge, asd-store, asd-check and asd-core" width="720"></p>
+<p align="center"><img src="docs/diagrams/crates.svg" alt="Crate dependency graph: the asd binary uses asd-mcp and asd-ops, then asd-knowledge and asd-telemetry, asd-store, asd-check and asd-core" width="720"></p>
 
 | Crate | What |
 |---|---|
@@ -241,6 +260,7 @@ Epics become missions with a goal for their tasks. Imported missions are drafts:
 | `asd-mcp` (`crates/mcp`) | 13 tools for coding agents, over stdio |
 | `asd-ops` (`crates/ops`) | What each command does, shared by every interface. Prints nothing |
 | `asd-knowledge` (`crates/knowledge`) | Recall, lessons, the knowledge check and the graph. The only crate that uses akb |
+| `asd-telemetry` (`crates/telemetry`) | Metrics and spans from the log, and sending them |
 | `asd-store` (`crates/store`) | Items, events, claims, checks, sync, import and export |
 | `asd-check` (`crates/check`) | Runs approved checks and finds secrets |
 | `asd-core` (`crates/core`) | The rules, with no I/O |
@@ -256,6 +276,7 @@ cargo test -p asd-store --no-default-features --features sqlite   # the fallback
 scripts/smoke-test.sh                                             # ASD=path/to/asd
 scripts/install-test.py path/to/asd                               # plan to accepted, at a terminal
 scripts/beads-interop.sh                                          # needs bd
+scripts/telemetry-test.py path/to/asd                             # needs Docker, on Linux
 (cd extensions/pi-asd && npm ci && npm test)                      # needs cargo build first
 ```
 

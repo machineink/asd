@@ -7,7 +7,7 @@ use clap::{ArgAction, Command, CommandFactory};
 use serde_json::{Value, json};
 
 /// Commands that change nothing.
-const READ_ONLY: [&str; 14] = [
+const READ_ONLY: [&str; 15] = [
     "version",
     "guide",
     "plan diff",
@@ -21,6 +21,7 @@ const READ_ONLY: [&str; 14] = [
     "check list",
     "conflict list",
     "knowledge status",
+    "metrics show",
     "query",
 ];
 /// Commands only a person can run, at a terminal.

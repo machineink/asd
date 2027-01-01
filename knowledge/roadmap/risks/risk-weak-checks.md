@@ -36,4 +36,4 @@ A person approves checks; the escape ratio shows where it happens. [^s1]
 ## Related
 
 - relates-to: [Check approval](../../checks/check-approval.md)
-- relates-to: [Delivery metrics (planned)](../../metrics/delivery-metrics.md)
+- relates-to: [Delivery metrics](../../metrics/delivery-metrics.md)

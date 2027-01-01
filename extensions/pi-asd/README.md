@@ -6,7 +6,7 @@
 asd setup pi --write      # adds the package to this project's .pi/settings.json
 ```
 
-or `pi install npm:@machineink/pi-asd`. It needs asd 0.2.0 or later on your PATH. In a folder without an asd project it does nothing.
+or `pi install npm:@machineink/pi-asd`. It needs asd 0.3.0 or later on your PATH. In a folder without an asd project it does nothing.
 
 ## What it does
 
@@ -16,7 +16,8 @@ or `pi install npm:@machineink/pi-asd`. It needs asd 0.2.0 or later on your PATH
 | You send a prompt | Adds the rules, the work this session holds, and what the project already knows about your prompt. Only when that changed |
 | After each turn | Renews the claim if it is running out |
 | The agent stops | If its work is not finished, sends it back with what is missing: a failed check and its output, uncommitted changes, or work it did not close |
-| pi exits | Notes the tokens used on the task. Gives the task back if nothing was done |
+| While it works | Records the tokens and cost of the task it holds, once a minute. `asd show` adds them up |
+| pi exits | Gives the task back if nothing was done |
 
 **It stops by itself** after 3 attempts, or as soon as an attempt changes nothing. The task is then `waiting`, with the reason, and `asd status` lists it. Escape always stops it. A prompt that has nothing to do with the work is just answered.
 

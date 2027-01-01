@@ -9,20 +9,20 @@ mod setup;
 
 use crate::cli::{
     CheckCmd, Cli, Command, ConflictCmd, DepCmd, ExportFormat, ImportCmd, KindArg, KnowledgeCmd,
-    Make, MakeBug, MakeGoal, Mode, NewArgs, PlanCmd, StateArg,
+    Make, MakeBug, MakeGoal, MetricsCmd, MetricsFormat, Mode, NewArgs, PlanCmd, StateArg,
 };
 use asd_core::{
     model::Kind,
     state::{Action, State},
 };
 use asd_ops::{
-    Fail, Out, Project, Reply, check, doctor, emit, exit, graph, learn, manifest,
+    Fail, Out, Project, Reply, check, doctor, emit, exit, graph, learn, manifest, metrics,
     plan::{self, Extra},
     prime,
     project::now,
     share, view, work,
 };
-use asd_store::Edit;
+use asd_store::{Edit, Usage};
 use clap::{CommandFactory, Parser};
 use serde_json::json;
 use std::{io::Read, path::Path, sync::atomic::AtomicBool};
@@ -271,6 +271,37 @@ fn run(cli: Cli) -> Out {
         Command::Release { id, token, .. } => work::release(&p, &id, token.value),
         Command::Note { id, note } if note == "-" => work::note(&p, &id, stdin()?.trim_end()),
         Command::Note { id, note } => work::note(&p, &id, &note),
+        Command::Metrics { command } => match command {
+            None => metrics::show(&p, metrics::Format::Plain),
+            Some(MetricsCmd::Show { format }) => {
+                let f = match format {
+                    MetricsFormat::Plain => metrics::Format::Plain,
+                    MetricsFormat::Otlp => metrics::Format::Otlp,
+                    MetricsFormat::Prometheus => metrics::Format::Prometheus,
+                };
+                metrics::show(&p, f)
+            }
+            Some(MetricsCmd::Push) => metrics::push(&p),
+        },
+        Command::Usage {
+            id,
+            model,
+            input,
+            output,
+            cache_read,
+            cache_write,
+            cost,
+        } => {
+            let u = Usage {
+                model,
+                input,
+                output,
+                cache_read,
+                cache_write,
+                cost_usd: cost,
+            };
+            work::usage(&p, &id, &u)
+        }
         Command::Wait { id, reason, token } => {
             work::with_reason(&p, &id, Action::Wait, &reason, token.value)
         }

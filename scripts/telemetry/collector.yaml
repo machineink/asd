@@ -1,0 +1,24 @@
+# Used by scripts/telemetry-test.py only.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:4318
+exporters:
+  file/metrics:
+    path: /out/metrics.jsonl
+  file/traces:
+    path: /out/traces.jsonl
+  prometheus:
+    endpoint: 127.0.0.1:8889
+service:
+  telemetry:
+    metrics:
+      level: none
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      exporters: [file/metrics, prometheus]
+    traces:
+      receivers: [otlp]
+      exporters: [file/traces]

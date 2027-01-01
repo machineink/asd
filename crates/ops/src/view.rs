@@ -1,14 +1,14 @@
 //! Reading: show, list, status, ready.
 
 use crate::project::{Project, now};
-use crate::{Out, clean, emit, line};
+use crate::{Fail, Out, clean, emit, line};
 use asd_core::{
     graph,
     model::{Item, Kind},
     state::State,
     time,
 };
-use asd_store::{CheckDef, CheckState, Claim, Event};
+use asd_store::{CheckDef, CheckState, Claim, Event, Usage};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -55,6 +55,23 @@ fn rows<'a>(v: impl IntoIterator<Item = &'a Item>, none: &str) -> String {
     }
 }
 
+/// What models used on these items together, or `None` if nobody recorded any.
+fn used(p: &Project, ids: &HashSet<&str>) -> Result<Option<Value>, Fail> {
+    let (mut tokens, mut cost, mut any) = (0u64, None, false);
+    for e in p.store.events(0, &["usage"])? {
+        if !ids.contains(e.item.as_str()) {
+            continue;
+        }
+        let u: Usage = serde_json::from_value(e.data).unwrap_or_default();
+        any = true;
+        tokens += u.total();
+        if let Some(c) = u.cost_usd {
+            cost = Some(cost.unwrap_or(0.0) + c);
+        }
+    }
+    Ok(any.then(|| json!({"tokens": tokens, "cost_usd": cost})))
+}
+
 pub fn show(p: &Project, id: &str) -> Out {
     let i = p.store.item(id)?;
     let t = now();
@@ -92,6 +109,11 @@ pub fn show(p: &Project, id: &str) -> Out {
         v["checks"] = json!(checks);
     }
     v["claim"] = claim.as_ref().map_or(Value::Null, |c| claim_json(c, false));
+    let tree = p.store.subtree(id)?;
+    let usage = used(p, &tree.iter().map(|i| i.id.as_str()).collect())?;
+    if let Some(u) = &usage {
+        v["usage"] = u.clone();
+    }
     v["history"] = json!(history.iter().map(event_json).collect::<Vec<_>>());
     emit(&v, || {
         let mut o = format!("{}\n", row(&i));
@@ -105,6 +127,14 @@ pub fn show(p: &Project, id: &str) -> Out {
                 "Claimed by {} until {}\n",
                 line(&c.actor),
                 time::format(c.expires_at)
+            );
+        }
+        if let Some(u) = &usage {
+            let cost = u["cost_usd"].as_f64();
+            o += &format!(
+                "Used {} tokens{}\n",
+                u["tokens"],
+                cost.map_or(String::new(), |c| format!(", ${c:.2}"))
             );
         }
         if !i.body.is_empty() {

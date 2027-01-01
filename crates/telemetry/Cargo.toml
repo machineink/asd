@@ -1,0 +1,37 @@
+[package]
+name = "asd-telemetry"
+description = "Delivery metrics for asd, calculated from its event log, and their OpenTelemetry and Prometheus forms."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/asd-telemetry"
+include = ["src/**/*.rs", "tests/**", "README.md"]
+
+[features]
+default = ["doltlite"]
+doltlite = ["asd-store/doltlite"]
+sqlite = ["asd-store/sqlite"]
+
+[dependencies]
+asd-check.workspace = true
+asd-core.workspace = true
+asd-store.workspace = true
+opentelemetry-proto.workspace = true
+prost.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+ureq.workspace = true
+
+
+
+
+[dev-dependencies]
+proptest.workspace = true

@@ -155,7 +155,16 @@ struct Importer<'a> {
 }
 
 impl Importer<'_> {
-    fn make(&mut self, key: &str, mut i: Item, data: Value) -> Result<String> {
+    fn make(&mut self, key: &str, mut i: Item, mut data: Value) -> Result<String> {
+        // Metrics need what it was then, and when its source says it was made.
+        for (k, v) in [
+            ("kind", json!(i.kind)),
+            ("priority", json!(i.priority)),
+            ("severity", json!(i.severity)),
+            ("created_at", json!(i.created_at)),
+        ] {
+            data[k] = v;
+        }
         i.id = fresh_id(self.db, i.kind, &|_| false)?;
         insert(self.db, &i)?;
         link_external(self.db, key, &i.id)?;

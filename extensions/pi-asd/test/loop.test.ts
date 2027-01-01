@@ -160,14 +160,26 @@ test("a question is just answered", async () => {
   // The same rules and work are not added a second time unless something changed.
   assert.equal(p.asd("status").claims.length, 0);
 });
-test("work that was not started is given back, and used tokens are noted otherwise", async () => {
+test("work that was not started is given back, and used tokens are recorded either way", async () => {
   const p = project();
   await pi(p.cwd, [tool("claim"), says("I will do it later.")], { settings: { maxContinues: 0 } });
   assert.equal(p.asd("show", p.tasks[0]!).state, "open");
   await pi(p.cwd, [tool("claim"), shell("echo x > half.txt"), says("Half done.")], { settings: { maxContinues: 0 } });
   const i = p.asd("show", p.tasks[0]!);
   assert.equal(i.state, "in_progress");
-  assert.match(JSON.stringify(i.history), /This pi session used \d+ tokens/);
+  const used = i.history.filter((e: any) => e.type === "usage").map((e: any) => e.data);
+  assert.equal(used.length, 2, JSON.stringify(i.history));
+  assert.ok(used.every((u: any) => u.model === "scripted" && u.input + u.cache_read + u.cache_write > 0 && u.output > 0));
+  assert.equal(i.usage.tokens, used.flatMap((u: any) => [u.input, u.output, u.cache_read, u.cache_write]).reduce((a: number, b: number) => a + b, 0));
+});
+test("a closed task keeps the tokens of the turn that closed it", async () => {
+  const p = project(["First", "Second"]);
+  const [first, second] = p.tasks as [string, string];
+  await pi(p.cwd, [tool("claim"), tool("close", { id: first }), tool("claim"), says("Later.")], { settings: { maxContinues: 0 } });
+  const of = (id: string) => p.asd("show", id).history.filter((e: any) => e.type === "usage").length;
+  assert.equal(of(first), 1);
+  assert.equal(of(second), 1);
+  assert.ok(p.asd("show", p.goal).usage.tokens > 0);
 });
 test("escape always stops it", async () => {
   const p = project();

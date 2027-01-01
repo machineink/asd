@@ -10,7 +10,7 @@ use clap::{Command, CommandFactory};
 use serde_json::{Value, json};
 
 /// Name, one line, and text.
-const TOPICS: [(&str, &str, &str); 8] = [
+const TOPICS: [(&str, &str, &str); 9] = [
     (
         "work",
         "Kinds of work, their states, and the usual order of commands",
@@ -154,6 +154,36 @@ or `reason`, never on `message`. Follow `hint`.
 
 Repeating a failed command unchanged helps only with busy.
 For exit 5, see `asd guide claims`, or `asd guide sharing` for syncConflict.
+",
+    ),
+    (
+        "measuring",
+        "Delivery metrics, and sending them to OpenTelemetry or Prometheus",
+        "\
+`asd metrics show` prints lead time, cycle time, first-pass ratio, bug rates, rework, tokens and cost. Each
+is calculated from the log every time, so the same log always gives the same numbers, on any machine.
+Its JSON says exactly what each one counts.
+
+To make them true:
+- File a bug with --caused-by and the task, goal or mission that caused it. Otherwise nobody can
+  tell whether it escaped.
+- Record tokens with `asd usage`. The Pi extension does it. `asd show ID` adds up an item and all
+  below it.
+
+To send them, set OpenTelemetry's own variables and run `asd metrics push` from cron or CI:
+  OTEL_EXPORTER_OTLP_ENDPOINT     such as http://localhost:4318
+  OTEL_EXPORTER_OTLP_HEADERS      such as authorization=Bearer%20TOKEN
+  OTEL_EXPORTER_OTLP_PROTOCOL     http/protobuf (default) or http/json
+  OTEL_EXPORTER_OTLP_TIMEOUT      milliseconds, 10000 by default
+  OTEL_EXPORTER_OTLP_CERTIFICATE  a PEM file, for a collector with a private certificate
+The _METRICS_ and _TRACES_ forms work too. These are never read from the project, so that a cloned
+repository cannot choose where data goes.
+
+Spans go along: a mission is a trace, with its goals, each turn of work and each check run inside.
+Titles, text, commands and names of people or agents are never sent. IDs are, on spans only.
+
+For Prometheus without a collector, write `asd metrics show --format prometheus` to a file that
+node_exporter's textfile collector reads.
 ",
     ),
     (
@@ -319,6 +349,24 @@ const COMMANDS: &[Entry] = &[
             "asd note t-4mw0c \"The migration needs Postgres 16\"",
             "asd note t-4mw0c -",
         ],
+    ),
+    (
+        "metrics show",
+        "measuring",
+        "asd metrics alone does the same.",
+        &["asd metrics show", "asd metrics show --format prometheus"],
+    ),
+    (
+        "metrics push",
+        "measuring",
+        "Needs OTEL_EXPORTER_OTLP_ENDPOINT. For cron or CI. Sending again changes no total.",
+        &["asd metrics push"],
+    ),
+    (
+        "usage",
+        "measuring",
+        "Counts since the last time, not totals. asd show adds them up. The Pi extension does this.",
+        &["asd usage t-4mw0c --model claude-opus-5-6 --input 1200 --output 300 --cost 0.02"],
     ),
     (
         "wait",

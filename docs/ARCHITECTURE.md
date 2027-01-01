@@ -1,6 +1,6 @@
 # Architecture
 
-`asd` is a thin command line. `asd-ops` holds what each command does, so that every interface runs the same code, and nothing in it prints or asks. `asd-store` applies the rules of `asd-core` inside database transactions. `asd-check` runs the commands a person approved. `asd-knowledge` reads and writes the project's akb bundle, and is the only crate that knows akb.
+`asd` is a thin command line. `asd-ops` holds what each command does, so that every interface runs the same code, and nothing in it prints or asks. `asd-store` applies the rules of `asd-core` inside database transactions. `asd-check` runs the commands a person approved. `asd-telemetry` turns the log into metrics and spans. `asd-knowledge` reads and writes the project's akb bundle, and is the only crate that knows akb.
 
 ![Crates](diagrams/crates.svg)
 
@@ -87,6 +87,16 @@ The Pi extension asks one question when the agent stops: is its work finished?
 | 3 attempts, or an attempt that changed nothing | The task moves to `waiting` with the reason |
 
 `extensions/pi-asd/src/settle.ts` decides, with no I/O. The tests also run real Pi sessions with a scripted model.
+
+## Metrics
+
+`asd-telemetry` takes the log and a time, and gives numbers. It stores no totals, so there is nothing to drift, and a restored project reports what the original did. CI proves that with a real OpenTelemetry Collector (`scripts/telemetry-test.py`). A year of work, 10,000 items and 56,000 events, takes about 0.2 seconds.
+
+- **Totals never fall,** because a monitoring system reads that as a restart. So a duration ends at an item's first close, a bug keeps the severity it was filed with, and the first 50 models keep their own series. What happens after the first close shows up as rework.
+- **The log must already hold it.** What was not recorded cannot be measured later. A new item's kind and severity, a check's duration and tokens as numbers are in the log for this reason only.
+- **Every exporter reports the same,** under the same identity, because all of them read the shared log. Two of them send the same series twice; they do not double it.
+- **Commands send nothing.** A short command would have to wait for the network or lose its spans. They are built afterwards, from the log, with IDs that are hashes, so that sending one again gives the same span.
+- **Nothing anyone wrote is sent.** Labels come from fixed lists. The one exception is a model's name, which is limited in length, characters and number.
 
 ## Two engines
 

@@ -8,7 +8,7 @@ use asd_core::{
     state::Action,
     time,
 };
-use asd_store::StoreError;
+use asd_store::{StoreError, Usage};
 use serde_json::{Value, json};
 
 fn ttl(p: &Project, given: Option<&str>) -> Result<i64, Fail> {
@@ -115,6 +115,14 @@ pub fn note(p: &Project, id: &str, text: &str) -> Out {
     p.tidy();
     emit(&json!({"item": id, "noted": true}), || {
         format!("Noted on {id}")
+    })
+}
+
+pub fn usage(p: &Project, id: &str, u: &Usage) -> Out {
+    p.store.usage(id, u, now(), &p.actor)?;
+    p.tidy();
+    emit(&json!({"item": id, "recorded": u}), || {
+        format!("Recorded {} tokens of {} on {id}", u.total(), u.model)
     })
 }
 

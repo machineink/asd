@@ -125,7 +125,7 @@ pub(crate) fn create_in(db: &Db, plan: &Plan, now: i64, actor: &str) -> Result<V
             now,
             actor,
             "created",
-            &json!({"title": i.title, "parent": i.parent}),
+            &json!({"title": i.title, "parent": i.parent, "kind": i.kind, "priority": i.priority, "severity": i.severity}),
         )?;
         made.push(i);
     }

@@ -7,4 +7,4 @@ Directory: `metrics/`
 
 # Metric
 
-* [Delivery metrics (planned)](delivery-metrics.md) - The planned metrics, all calculated from the event log: item counts, lead and cycle time, first-pass ratio, bug rates, rework, tokens and cost.
+* [Delivery metrics](delivery-metrics.md) - Lead and cycle time, first-pass ratio, bug rates, escapes, rework, tokens and cost, all calculated from the event log.
