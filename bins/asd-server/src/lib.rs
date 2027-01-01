@@ -226,6 +226,10 @@ async fn health(State(r): State<Arc<Reader>>) -> Response {
     }
 }
 
-async fn files(uri: Uri, axum::Extension(Nonce(n)): axum::Extension<Nonce>) -> Response {
-    assets::serve(uri.path(), &n)
+async fn files(
+    State(r): State<Arc<Reader>>,
+    uri: Uri,
+    axum::Extension(Nonce(n)): axum::Extension<Nonce>,
+) -> Response {
+    assets::serve(uri.path(), &n, &r.name)
 }

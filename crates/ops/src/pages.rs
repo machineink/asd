@@ -3,6 +3,7 @@
 use crate::project::{Project, now};
 use crate::view::{claim_json, event_json, used};
 use crate::{Fail, levels, view};
+use asd_check::CheckSpec;
 use asd_core::{
     graph::Outline,
     model::{Item, Kind},
@@ -16,7 +17,10 @@ use asd_telemetry::{
     weeks,
 };
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 /// Most finished missions on the first page, and most events on an item's.
 const RECENT: usize = 20;
@@ -131,11 +135,29 @@ pub fn overview(p: &Project) -> Result<Value, Fail> {
     done.sort_by_key(|v| std::cmp::Reverse(ended(v)));
     let finished = done.len();
     done.truncate(RECENT);
-    let mut slas: Vec<Value> = r.slas.iter().map(|s| json!(s)).collect();
-    slas.iter_mut().for_each(|v| titled(v, &by));
+    let slas: Vec<Value> = r
+        .slas
+        .iter()
+        .map(|s| {
+            let mut v = json!(s);
+            titled(&mut v, &by);
+            v["words"] = json!(levels::sla_words(&s.sla));
+            v
+        })
+        .collect();
+    let slos: Vec<Value> = r
+        .slos
+        .iter()
+        .map(|s| {
+            let mut v = json!(s);
+            v["words"] = json!(levels::slo_words(&s.slo));
+            v["allowed"] = json!(s.allowed());
+            v
+        })
+        .collect();
     Ok(json!({
         "at": time::format(t),
-        "project": project(p),
+        "project": project(&p.dir),
         "answer": answer(&r),
         "ready": s["ready"],
         "work": s["work"],
@@ -143,13 +165,13 @@ pub fn overview(p: &Project) -> Result<Value, Fail> {
         "plans": live,
         "done": done,
         "done_total": finished,
-        "slos": r.slos,
+        "slos": slos,
         "slas": slas,
     }))
 }
-/// The name of the folder the project is in.
-fn project(p: &Project) -> String {
-    let dir = p.dir.parent().and_then(|d| d.file_name());
+/// The name of the folder that holds `dir`, which is `.asd`.
+pub fn project(dir: &Path) -> String {
+    let dir = dir.parent().and_then(|d| d.file_name());
     dir.map_or("asd".into(), |d| d.to_string_lossy().into_owned())
 }
 
@@ -169,8 +191,15 @@ fn trail(items: &HashMap<&str, &Item>, id: &str) -> Vec<Value> {
 }
 
 fn check(c: &CheckDef, state: Value, approved: bool) -> Value {
+    // As a person would type it. `asd approve` shows each argument apart, and that is where it counts.
+    let what = match &c.spec {
+        CheckSpec::Command(s) => {
+            shlex::try_join(s.argv.iter().map(String::as_str)).unwrap_or_else(|_| c.spec.describe())
+        }
+        s => s.describe(),
+    };
     json!({
-        "id": c.id, "kind": c.spec.kind(), "what": c.spec.describe(),
+        "id": c.id, "kind": c.spec.kind(), "what": what,
         "required": c.required, "state": state, "approved_here": approved,
     })
 }

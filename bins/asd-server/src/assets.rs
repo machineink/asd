@@ -26,9 +26,17 @@ pub fn built() -> bool {
     find("/index.html").is_some()
 }
 
+/// Text for use inside `"…"` in HTML.
+fn attribute(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 /// A file, or the page itself for any address that is one of its views. `nonce` goes into the
-/// page for the styles it adds while running.
-pub fn serve(path: &str, nonce: &str) -> Response {
+/// page for the styles it adds while running, and `project` is the name to show.
+pub fn serve(path: &str, nonce: &str, project: &str) -> Response {
     // Names of built files hold a hash of their content, so they never change.
     if path != "/index.html"
         && let Some((kind, body)) = find(path)
@@ -54,7 +62,8 @@ pub fn serve(path: &str, nonce: &str) -> Response {
             (header::CONTENT_TYPE, "text/html; charset=utf-8"),
             (header::CACHE_CONTROL, "no-store"),
         ],
-        page.replace("__NONCE__", nonce),
+        page.replace("__NONCE__", nonce)
+            .replace("__PROJECT__", &attribute(project)),
     )
         .into_response()
 }

@@ -12,7 +12,8 @@ use asd_store::StoreError;
 use asd_telemetry::{
     Log,
     levels::{
-        Budget, Clock, Filter, Good, Levels, Report, Sla, SlaItem, Slo, Span, Subject, report,
+        Budget, Clock, Filter, Good, Levels, Measure, Report, Sla, SlaItem, Slo, Span, Subject,
+        report,
     },
 };
 use serde::Deserialize;
@@ -143,11 +144,13 @@ impl Change {
     }
 }
 
-fn filter(f: &Filter) -> String {
-    let mut o = String::new();
-    if !f.severity.is_empty() {
-        o += &format!(" of {}", f.severity.join(" or "));
+/// `P1 or P2 bugs under m-12345`.
+fn which(f: &Filter, what: &str) -> String {
+    let mut o = f.severity.join(" or ");
+    if !o.is_empty() {
+        o.push(' ');
     }
+    o += what;
     if let Some(u) = &f.under {
         o += &format!(" under {u}");
     }
@@ -156,35 +159,43 @@ fn filter(f: &Filter) -> String {
 pub(crate) fn percent(v: f64) -> String {
     format!("{}%", (v * 10_000.0).round() / 100.0)
 }
-fn slo_words(s: &Slo) -> String {
-    let events = match s.events {
-        Subject::BugClosed => "closed bugs",
-        Subject::TaskClosed => "closed tasks",
-        Subject::GoalClosed => "closed goals",
+pub(crate) fn slo_words(s: &Slo) -> String {
+    let what = match s.events {
+        Subject::BugClosed => "bugs",
+        Subject::TaskClosed => "tasks",
+        Subject::GoalClosed => "goals",
         Subject::CheckRun => "check runs",
     };
     let good = match s.good {
-        Good::Within(..) => format!("have {}", String::from(s.good)),
-        Good::FirstPass => "passed every required check the first time".into(),
-        Good::Passed => "passed".into(),
+        Good::Within(Measure::TimeToClose, t) => format!("are closed within {t}"),
+        Good::Within(Measure::TimeToClaim, t) => format!("are claimed within {t}"),
+        Good::Within(Measure::CycleTime, t) => format!("are closed within {t} of being claimed"),
+        Good::FirstPass => "pass every required check the first time".into(),
+        Good::Passed => "pass".into(),
     };
     format!(
-        "at least {} of {events}{} {good}, over {}",
+        "At least {} of {} {good}, over {}",
         percent(s.target),
-        filter(&s.filter),
+        which(&s.filter, what),
         s.window
     )
 }
-fn sla_words(s: &Sla) -> String {
+pub(crate) fn sla_words(s: &Sla) -> String {
     let time = |v: Option<Span>, what: &str| v.map(|v| format!("{what} within {v}"));
     let times: Vec<String> = [time(s.respond, "claimed"), time(s.resolve, "closed")]
         .into_iter()
         .flatten()
         .collect();
     format!(
-        "for {}: bugs{} are {}{}",
-        line(&s.customer),
-        filter(&s.filter),
+        "{} are {}{}",
+        which(
+            &s.filter,
+            if s.filter.severity.is_empty() {
+                "Bugs"
+            } else {
+                "bugs"
+            }
+        ),
         times.join(" and "),
         if s.pause_in.is_empty() {
             ""
@@ -192,6 +203,10 @@ fn sla_words(s: &Sla) -> String {
             ", not counting time spent waiting"
         }
     )
+}
+
+fn for_whom(s: &Sla) -> String {
+    format!("For {}. {}", line(&s.customer), sla_words(s))
 }
 
 /// Does `b` leave out something that `a` covers?
@@ -312,8 +327,8 @@ pub fn changes(p: &Project, f: &File) -> Result<Vec<Change>, Fail> {
             out.push(Change {
                 name: format!("sla/{}", s.id),
                 to: Some(json!(s)),
-                was: was.map(sla_words),
-                is: Some(sla_words(s)),
+                was: was.map(for_whom),
+                is: Some(for_whom(s)),
                 easier: was.map_or(vec![], |w| easier_sla(w, s)),
                 note: match was {
                     Some(_) => Some("Bugs it covers already keep the old deadlines".into()),
@@ -331,7 +346,7 @@ pub fn removal(p: &Project, id: &str) -> Result<Change, Fail> {
     let (kind, was) = if let Some(s) = have.slos.get(id) {
         ("slo", slo_words(s))
     } else if let Some(s) = have.sla(id) {
-        ("sla", sla_words(s))
+        ("sla", for_whom(s))
     } else if have.unreadable.contains(id) {
         return Err(Fail::rule(format!(
             "{id} was set by a newer asd; use that one"
@@ -469,7 +484,7 @@ pub fn sla(p: &Project) -> Out {
                 },
                 s.covered,
                 s.breaches,
-                sla_words(&s.sla)
+                for_whom(&s.sla)
             );
             for i in s.items.iter().take(SHOWN) {
                 o += &sla_line(i, t);

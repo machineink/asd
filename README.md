@@ -213,7 +213,7 @@ An SLO is a target you set yourself, such as 90% of P1 bugs closed within 24 hou
 ```console
 $ asd slo
 p1-fix-time [at risk] 3 of 35 missed, 14.29% of the budget left
-  at least 90% of closed bugs of P1 have time_to_close <= 24h, over 28d
+  At least 90% of P1 bugs are closed within 24h, over 28d
   Missed by b-7k2qd, b-9fx3a, b-4mw0c
 $ asd ready
 b-3m8xw  P2  open         bug       Login fails  (sla client-p1 due 2027-01-04T10:00:00Z)

@@ -1,6 +1,6 @@
 //! One open project that every request shares, and a watch for changes that others make.
 
-use asd_ops::{Fail, Project, metrics, project::find_dir};
+use asd_ops::{Fail, Project, metrics, pages, project::find_dir};
 use std::{
     fs::Metadata,
     os::unix::fs::MetadataExt,
@@ -25,6 +25,8 @@ fn which(m: &Metadata) -> Which {
 
 /// Opens the project and answers from it, one question at a time.
 pub struct Reader {
+    /// What to call the project.
+    pub name: String,
     start: PathBuf,
     db: PathBuf,
     open: Mutex<Option<(Which, Project)>>,
@@ -35,6 +37,7 @@ impl Reader {
     pub fn new(start: &Path) -> Result<Arc<Reader>, Fail> {
         let (dir, _) = find_dir(start)?;
         let r = Arc::new(Reader {
+            name: pages::project(&dir),
             start: start.into(),
             db: dir.join("work.db"),
             open: Mutex::new(None),
