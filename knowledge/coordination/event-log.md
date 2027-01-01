@@ -38,7 +38,8 @@ item), actor name, event type and JSON data. Types include creation, each state 
 - The record of who did what; Dolt versions are for diff and recovery.
 - Notes are events, so they survive an expired claim.
 - Events have random IDs, so sync keeps both sides' events.
-- Every planned metric is calculated from it, so metrics can be rebuilt and checked. [^s1][^s2]
+- Service levels are events too, under `slo/ID` and `sla/ID` instead of an item.
+- Every metric is calculated from it, so metrics can be rebuilt and checked. [^s1][^s2]
 
 [^s1]: https://github.com/machineink/asd/blob/main/crates/store/src/lib.rs
 [^s2]: https://github.com/machineink/asd/blob/main/.internal/specs/2026-12-30-asd-design.md

@@ -1,37 +1,50 @@
 ---
 type: Check Kind
 id: metric-check
-title: Metric check (planned)
-description: A planned check kind that passes when a stated service level is within target.
+title: Metric check
+description: A check kind that passes unless an SLO is missed.
 tags:
   - checks
-  - planned
+  - phase-4
 generated:
   by: akb/0.1.0
-  at: 2026-12-31T02:55:33Z
-status: draft
+  at: 2027-01-01T05:00:00Z
+status: stable
 sources:
   - id: s1
-    resource: https://github.com/machineink/asd/blob/main/.internal/specs/2026-12-30-asd-design.md
+    resource: https://github.com/machineink/asd/blob/main/crates/ops/src/check.rs
+  - id: s2
+    resource: https://github.com/machineink/asd/blob/main/crates/ops/src/levels.rs
+  - id: s3
+    resource: https://github.com/machineink/asd/blob/main/bins/asd/tests/levels.rs
 links:
   - rel: depends-on
     to: slo
     by: akb/0.1.0
-    at: 2026-12-31T02:55:33Z
+    at: 2027-01-01T05:00:00Z
   - rel: part-of
     to: phase-4-measurement
     by: akb/0.1.0
-    at: 2026-12-31T02:55:33Z
+    at: 2027-01-01T05:00:00Z
 x-okf-class: asd:MetricCheck
 ---
 
-# Planned
+# Write it
 
-Specified for phase 4 (measurement), together with SLOs and SLAs. Not implemented in phase 1. [^s1]
+`{ metric = "p1-fix-time" }` in a plan file, or `asd check add GOAL --metric p1-fix-time`. A person
+approves it like any other check.
 
-[^s1]: https://github.com/machineink/asd/blob/main/.internal/specs/2026-12-30-asd-design.md
+# Result
+
+- Fails only when more was missed than the target allows. Too few events is a pass.
+- A level that does not exist, or that is an SLA, fails with a reason.
+- `asd close GOAL` measures it again, because this result changes with time and not with commits. [^s1][^s2][^s3]
+
+[^s1]: https://github.com/machineink/asd/blob/main/crates/ops/src/check.rs
+[^s2]: https://github.com/machineink/asd/blob/main/crates/ops/src/levels.rs
+[^s3]: https://github.com/machineink/asd/blob/main/bins/asd/tests/levels.rs
 
 ## Related
 
-- depends-on: [Service-level objective (planned)](../metrics/slo.md)
+- depends-on: [Service-level objective](../metrics/slo.md)
 - part-of: [Phase 4: Measurement](../roadmap/phase-4-measurement.md)

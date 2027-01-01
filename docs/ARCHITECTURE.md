@@ -96,7 +96,19 @@ The Pi extension asks one question when the agent stops: is its work finished?
 - **The log must already hold it.** What was not recorded cannot be measured later. A new item's kind and severity, a check's duration and tokens as numbers are in the log for this reason only.
 - **Every exporter reports the same,** under the same identity, because all of them read the shared log. Two of them send the same series twice; they do not double it.
 - **Commands send nothing.** A short command would have to wait for the network or lose its spans. They are built afterwards, from the log, with IDs that are hashes, so that sending one again gives the same span.
-- **Nothing anyone wrote is sent.** Labels come from fixed lists. The one exception is a model's name, which is limited in length, characters and number.
+- **Nothing anyone wrote is sent.** Labels come from fixed lists. There are two exceptions, both limited in length and characters: a model's name, and the ID that a person gave a service level.
+
+### Service levels
+
+A definition is an event, `level-set` or `level-removed`, kept under `slo/ID` or `sla/ID` where an item's ID would be. So it has a history, syncs and restores like everything else, and two clones that change the same one do not conflict: the later change wins. Finding them is one look at an index, and a project without any pays nothing more.
+
+- **A person decides.** `Store::set_levels` refuses anyone else, the question is asked in `bins/asd/src/person.rs`, and a definition that someone else put into a synced log is ignored. This is a guard against mistakes, not against a person who can push to the log.
+- **Nobody escapes by relabelling.** An agent's change of severity can bring a bug under a level, not take it out. Work that is late counts while it is open, and if it is cancelled.
+- **Old promises stay.** An SLA covers a bug by the version in force when it came in. A target always uses the latest version, because it describes the team and not one customer's bug.
+- **Order, not permission.** Being due ranks ready work. It never unblocks anything.
+- **`ready` reads little:** only bugs, and only those open or closed since the longest window began. `crates/ops/tests/perf.rs` keeps it under 150 ms at 10,000 items.
+
+A metric check is measured again by `asd close GOAL`. Other results hold for a commit, but this one changes with time.
 
 ## Two engines
 

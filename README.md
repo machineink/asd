@@ -8,7 +8,7 @@ A command-line tool for coding agents to plan, claim, verify and close work, and
 - **They learn.** An agent leaves behind what the next one needs, and the next one sees it when it fits.
 - **No server.** Work lives in one embedded, versioned database that clones can sync and merge.
 
-**Status:** 0.3.0 in progress. The command line, knowledge, the MCP server, the Pi extension and metrics work. Packages are built and tested, but nothing is published yet. Service levels and the web view come next: see the [specification](.internal/specs/2026-12-30-asd-design.md).
+**Status:** 0.3.0 in progress. The command line, knowledge, the MCP server, the Pi extension, metrics and service levels work. Packages are built and tested, but nothing is published yet. The web view comes next: see the [specification](.internal/specs/2026-12-30-asd-design.md).
 
 ## Work model
 
@@ -197,9 +197,31 @@ Lead and cycle time, first-pass ratio, check runs, bug rates and escapes, rework
 
 - **OpenTelemetry:** `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 asd metrics push`, from cron or CI. A mission becomes a trace, with its goals, each turn of work and each check run inside. Sending twice changes no total.
 - **Prometheus:** scrape the collector, or write `asd metrics show --format prometheus` to a file for node_exporter.
-- **Private:** titles, text, commands and names of people or agents are never sent. IDs are, on spans only.
+- **Private:** titles, text, commands and names of people or agents are never sent. Item IDs are, on spans only, and the IDs of service levels are labels.
 
 Two things need help. File a bug with `--caused-by` and the task, goal or mission behind it, or nobody can tell whether it escaped. Tokens come from the Pi extension, or from `asd usage` in any other harness.
+
+## Service levels
+
+```bash
+asd levels new levels.toml      # an example with comments
+asd levels apply levels.toml    # shows what changes, and asks a person
+```
+
+An SLO is a target you set yourself, such as 90% of P1 bugs closed within 24 hours. An SLA is a promise to someone else, with a deadline for each bug.
+
+```console
+$ asd slo
+p1-fix-time [at risk] 3 of 35 missed, 14.29% of the budget left
+  at least 90% of closed bugs of P1 have time_to_close <= 24h, over 28d
+  Missed by b-7k2qd, b-9fx3a, b-4mw0c
+$ asd ready
+b-3m8xw  P2  open         bug       Login fails  (sla client-p1 due 2027-01-04T10:00:00Z)
+```
+
+- **Late work comes first.** `asd ready` and `asd claim` offer bugs by when they are due, then bugs that a missed target is about, then the usual order. `asd status` starts with what is not on target, and `asd prime` and Pi's footer say when the work in hand is due.
+- **A goal can require a target:** `checks = [{ metric = "p1-fix-time" }]`.
+- **Only a person sets them,** at a terminal, and sees what gets easier. An agent can raise a bug's severity, but lowering it does not get the bug out of an SLA. Work that is already late counts while it is open, and if it is cancelled.
 
 ## Commands
 
@@ -216,6 +238,8 @@ Two things need help. File a bug with `--caused-by` and the task, goal or missio
 | `asd check add\|run\|pass\|list` | Goal checks. `pass` is person only |
 | `asd learn`, `asd knowledge init\|status`, `asd query` | Keep and ask about what is known |
 | `asd metrics show\|push`, `asd usage` | Delivery metrics, and the tokens behind them |
+| `asd slo`, `asd sla` | Targets and promises, and what counts against them |
+| `asd levels new\|apply\|remove` | Write, set or drop service levels. The last two are person only |
 | `asd setup HARNESS`, `asd mcp` | Connect a coding agent |
 | `asd sync`, `asd conflict list\|resolve` | Share work between clones |
 | `asd import beads FILE`, `asd export` | JSONL in and out, and RDF out |
@@ -260,7 +284,7 @@ Epics become missions with a goal for their tasks. Imported missions are drafts:
 | `asd-mcp` (`crates/mcp`) | 13 tools for coding agents, over stdio |
 | `asd-ops` (`crates/ops`) | What each command does, shared by every interface. Prints nothing |
 | `asd-knowledge` (`crates/knowledge`) | Recall, lessons, the knowledge check and the graph. The only crate that uses akb |
-| `asd-telemetry` (`crates/telemetry`) | Metrics and spans from the log, and sending them |
+| `asd-telemetry` (`crates/telemetry`) | Metrics, service levels and spans from the log, and sending them |
 | `asd-store` (`crates/store`) | Items, events, claims, checks, sync, import and export |
 | `asd-check` (`crates/check`) | Runs approved checks and finds secrets |
 | `asd-core` (`crates/core`) | The rules, with no I/O |

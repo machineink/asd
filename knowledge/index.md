@@ -11,7 +11,7 @@ Ontology and knowledge of asd (agentic software delivery): its work model, lifec
 # Directories
 
 * [checks/](checks/) - 7 concepts
-* [cli/](cli/) - 12 concepts
+* [cli/](cli/) - 13 concepts
 * [components/](components/) - 9 concepts
 * [coordination/](coordination/) - 6 concepts
 * [decisions/](decisions/) - 14 concepts

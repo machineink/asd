@@ -31,7 +31,7 @@ x-okf-class: asd:SharedDatabase
 # Tables
 
 `item`, `dep`, `event`, `check_def`, `check_run`, `external_ref`, plus `asd_schema` for the
-migration version. Planned: `commitment`.
+migration version. Service levels have no table: they are events under `slo/ID` and `sla/ID`.
 
 # Rules
 

@@ -5,7 +5,7 @@ Directory: `checks/`
 * [Command check](command-check.md) - A check that passes when a program exits with the expected code within its time limit; stored as an argument list and never run by a shell.
 * [Knowledge check](knowledge-check.md) - A check that passes when the knowledge bundle has no errors, no broken links and no unknown classes.
 * [Manual check](manual-check.md) - A check that is a question only a person can answer, passed with `asd check pass`.
-* [Metric check (planned)](metric-check.md) - A planned check kind that passes when a stated service level is within target.
+* [Metric check](metric-check.md) - A check kind that passes unless an SLO is missed.
 
 # Domain Concept
 

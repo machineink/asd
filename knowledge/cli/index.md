@@ -12,6 +12,7 @@ Directory: `cli/`
 * [Metrics commands](cmd-metrics.md) - `asd metrics show` and `push`, and `asd usage`, which records the tokens behind them.
 * [Planning commands](cmd-planning.md) - Create, plan, edit, approve and accept work: init, new, plan, edit, approve, accept.
 * [Reading commands](cmd-reading.md) - Read work: show, list, status, ready and prime.
+* [Service level commands](cmd-levels.md) - `asd levels new`, `apply` and `remove` set service levels; `asd slo` and `asd sla` show how they are going.
 * [Sharing commands](cmd-sharing.md) - Share and exchange work: sync, conflict list and resolve, import beads, export.
 
 # Exit Code

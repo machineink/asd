@@ -177,8 +177,7 @@ Memory mode is for tests and dry runs. DoltHub calls DoltLite [a beta](https://w
 | `dep` | Typed links between items |
 | `check_def` | A goal’s checks: kind, definition, required flag, content hash |
 | `check_run` | Each result: commit, duration, outcome, output hash |
-| `event` | Append-only log of every change, with actor and time |
-| `commitment` | SLO and SLA definitions |
+| `event` | Append-only log of every change, with actor and time. SLO and SLA definitions are events too, under `slo/ID` and `sla/ID` |
 | `external_ref` | Jira, GitHub or beads identifiers |
 | `claim`, `check_approval`, `knowledge_outbox` | In `local.db` only. The last holds lessons not yet written |
 
@@ -229,7 +228,8 @@ Commands are short, never prompt an agent, and never open an editor.
 | `asd query` | Answers SPARQL over live work and knowledge |
 | `asd metrics show, push`, `asd usage` | Prints or sends delivery metrics; records tokens and cost |
 | `asd status [ID]` | Shows progress, blockers and service levels |
-| `asd slo`, `asd sla` | Defines and reports commitments |
+| `asd slo`, `asd sla` | Reports targets and promises, and what counts against them |
+| `asd levels new, apply, remove` | Defines them in a file; applying and removing are person only |
 | `asd sync`, `asd conflict` | Shares work and resolves conflicts |
 | `asd import beads`, `asd export` | Exchanges JSONL; `--format turtle` writes RDF |
 | `asd mcp` | Starts the stdio MCP server; the web and HTTP server is the separate asd-server binary |
@@ -282,7 +282,7 @@ Output is JSON when stdout is not a terminal or `--json` is set. Errors use akb�
 
 ### Order of ready work
 
-`ready` returns open tasks and bugs with no open blocker, no live claim and an approved parent. It sorts by SLA breach risk, then priority, then age. If a mission has used its error budget, its bugs come before its tasks.
+`ready` returns open tasks and bugs with no open blocker, no live claim and an approved parent. Bugs that are late or at risk under an SLA come first, by when they are due. Then come open bugs that a missed SLO is about. Then the order is priority, then age. JSON says why in `because`.
 
 ### Beads
 
@@ -425,8 +425,8 @@ Every metric is calculated from the event log, so it can be rebuilt and checked.
 | `asd.rework.ratio` | Gauge | Tasks reopened divided by tasks closed, over 28 days |
 | `asd.agent.tokens` | Counter | Tokens by model and direction |
 | `asd.agent.cost` | Counter, USD | Cost reported by the harness |
-| `asd.sla.breaches` | Counter | SLA commitments missed |
-| `asd.slo.budget_remaining` | Gauge, 0 to 1 | Share of error budget left |
+| `asd.sla.breaches` | Gauge | Bugs that missed a deadline, by SLA. It falls if a person takes a bug out of the SLA |
+| `asd.slo.budget_remaining` | Gauge, 0 to 1 | Share of error budget left, by SLO. Nothing with too few events |
 
 Cost per goal is a report, not a metric, because item IDs would create too many time series. IDs appear on spans only.
 
@@ -451,11 +451,14 @@ where = { severity = "P1" }
 good = "time_to_close <= 24h"
 target = 0.90
 window = "28d"
+# min_events = 10
 ```
 
-The error budget is the number of misses the target allows. With 40 P1 bugs and a 90% target, 4 may miss. After 3 misses, 25% of the budget remains. Bugs still open past the limit count as misses straight away.
+`events` is `bug.closed`, `task.closed`, `goal.closed` or `check.run`. `good` is `time_to_close`, `time_to_claim` or `cycle_time` with a limit, `first_pass` for goals, or `passed` for checks. `where` takes `severity` and `under`, a campaign or mission.
 
-When a budget runs out, `ready` puts that mission’s bugs first and `status` says so. Blocking new feature work is an optional policy, off by default.
+The error budget is the number of misses the target allows. With 40 P1 bugs and a 90% target, 4 may miss. After 3 misses, 25% of the budget remains. After 4 the target is met with nothing to spare, and after 5 it is missed. Bugs still open past the limit count as misses straight away, and so do bugs cancelled after it. With fewer than `min_events`, an SLO says nothing.
+
+When a target is missed, `ready` puts the bugs it is about first and `status` says so. `asd` does not stop new feature work by itself. A goal that should wait can hold a metric check, `{ metric = "p1-fix-time" }`, which is measured again when the goal closes.
 
 ### SLAs
 
@@ -472,7 +475,9 @@ calendar = "24x7"
 pause_in = ["waiting"]
 ```
 
-The response clock stops at the first claim by a person or agent. The resolution clock stops at close, and restarts from its earlier value if the bug is reopened. Items at 75% of their time are marked at risk. Changing an SLA affects only new items.
+The response clock stops at the first claim by a person or agent. The resolution clock stops at close, and restarts from its earlier value if the bug is reopened. Items at 75% of their time are marked at risk. Waiting pauses only the resolution clock, and `24x7` is the only calendar. An SLA covers bugs that come in while it is in force, and each keeps the deadlines it came in under.
+
+Only a person sets, changes or removes a service level, at a terminal, and `asd` says what gets easier. An agent can bring a bug under one by raising its severity, but lowering it does not take the bug out. Only a person can do that.
 
 ### Running services
 

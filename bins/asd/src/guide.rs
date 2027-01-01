@@ -180,7 +180,8 @@ The _METRICS_ and _TRACES_ forms work too. These are never read from the project
 repository cannot choose where data goes.
 
 Spans go along: a mission is a trace, with its goals, each turn of work and each check run inside.
-Titles, text, commands and names of people or agents are never sent. IDs are, on spans only.
+Titles, text, commands and names of people or agents are never sent. Item IDs are, on spans only.
+The IDs of service levels are labels, so keep private names out of those.
 
 For Prometheus without a collector, write `asd metrics show --format prometheus` to a file that
 node_exporter's textfile collector reads.

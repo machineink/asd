@@ -41,6 +41,21 @@ title = "Private task"
 """
 
 
+LEVELS = """
+[[slo]]
+id = "first-time"
+events = "goal.closed"
+good = "first_pass"
+target = 0.9
+window = "28d"
+min_events = 1
+[[sla]]
+id = "client"
+customer = "Private customer"
+respond = "1s"
+"""
+
+
 def run(*args, code=0, env={}):
     p = subprocess.run([ASD, *args], env={**ENV, "ASD_ACTOR": "agent:private", **env}, capture_output=True, text=True)
     assert p.returncode == code, f"asd {' '.join(args)}: {p.returncode}\n{p.stdout}{p.stderr}"
@@ -133,6 +148,8 @@ def work(folder):
     open("plan.toml", "w").write(PLAN)
     mission, goal, task = [i["id"] for i in asd("plan", "apply", "plan.toml")["items"]]
     person("approve", mission, answer=mission)
+    open("levels.toml", "w").write(LEVELS)
+    person("levels", "apply", "levels.toml", answer="apply")
     asd("claim")
     asd("check", "run", goal, code=6)
     asd("usage", task, "--model", "scripted", "--input", "1200", "--output", "34", "--cost", "0.25")
@@ -144,6 +161,8 @@ def work(folder):
     asd("close", goal)
     person("accept", mission, answer=mission)
     asd("bug", "new", "Private bug", "--severity", "P1", "--caused-by", mission)
+    time.sleep(1.1)
+    assert [s["breaches"] for s in asd("sla")["slas"]] == [1]
 
 
 def start(out, name, image, mounts, *args):

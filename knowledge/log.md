@@ -129,3 +129,5 @@
 * **Update**: Phase 2 is built, so its concepts describe what exists.
 * **Creation**: [Metrics commands](cli/cmd-metrics.md) by akb/0.1.0
 * **Update**: Metrics are built, so their concepts describe what exists.
+* **Creation**: [Service level commands](cli/cmd-levels.md) by akb/0.1.0
+* **Update**: Service levels are built, so their concepts describe what exists.

@@ -277,7 +277,7 @@ asd:ManualCheck a owl:Class ; rdfs:label "Manual check" ; rdfs:subClassOf asd:Ch
 asd:KnowledgeCheck a owl:Class ; rdfs:label "Knowledge check" ; rdfs:subClassOf asd:Check ; skos:notation "knowledge" ;
     rdfs:comment "A folder with an akb bundle. Passes when akb finds no errors, every link leads somewhere and every class exists." .
 asd:MetricCheck a owl:Class ; rdfs:label "Metric check" ; rdfs:subClassOf asd:Check ; skos:notation "metric" ;
-    rdfs:comment "Planned: passes when a stated service level is within target." .
+    rdfs:comment "Passes unless a stated service-level objective is missed. Measured again when its goal closes." .
 
 asd:hasCheck a owl:ObjectProperty ; rdfs:label "has check" ; rdfs:domain asd:Goal ; rdfs:range asd:Check .
 asd:required a owl:DatatypeProperty ; rdfs:label "required" ; rdfs:domain asd:Check ; rdfs:range xsd:boolean .
@@ -389,7 +389,7 @@ asd:DeliveryPhase a owl:Class ; rdfs:label "Delivery phase" ;
 asd:Metric a owl:Class ; rdfs:label "Metric" ;
     rdfs:comment "A measure calculated from the event log." .
 asd:Commitment a owl:Class ; rdfs:label "Service-level commitment" ;
-    rdfs:comment "An SLO or SLA definition (planned: commitment table)." .
+    rdfs:comment "An SLO or SLA definition. A person sets it, and it is kept as events." .
 asd:SLO a owl:Class ; rdfs:label "Service-level objective" ; rdfs:subClassOf asd:Commitment ;
     rdfs:comment "An internal target: a share of events that must be good over a rolling window, with an error budget." .
 asd:SLA a owl:Class ; rdfs:label "Service-level agreement" ; rdfs:subClassOf asd:Commitment ;
