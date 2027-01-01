@@ -19,14 +19,14 @@ One workflow, [`release.yml`](../.github/workflows/release.yml), builds, tests a
 | `x86_64-apple-darwin` | `macos-15-intel` | `osx-x64` |
 | `aarch64-apple-darwin` | `macos-26` | `osx-arm64` |
 
-Linux binaries are static, so they run on any distribution. There is no Windows build.
+Linux binaries are static, so they run on any distribution. There is no Windows build. The web view is built once, and the same files go into all four.
 
 ## What is tested before anything is published
 
-[`scripts/install-test.py`](../scripts/install-test.py) takes a mission from plan file to accepted, with the person's steps at a real terminal. It runs on every target against:
+[`scripts/install-test.py`](../scripts/install-test.py) takes a mission from plan file to accepted, with the person's steps at a real terminal, and then opens `asd-server`. It runs on every target against:
 
 - the unpacked archive
-- the .NET tool, installed from a local feed without nuget.org
+- the .NET tool, which has `asd` only, installed from a local feed without nuget.org
 - the Homebrew formula, installed from the built archives, after `brew style` and `brew audit --strict`
 
 `MachineInk.Asd.Native` is tested by compiling and running the code in its README. The Pi package is tested in a real Pi session, with a scripted model, against the released Linux binary.
@@ -35,10 +35,10 @@ Linux binaries are static, so they run on any distribution. There is no Windows 
 
 | File | What |
 |---|---|
-| `asd-<version>-<target>.tar.gz` | `asd`, LICENSE, NOTICE and README. The same binary always gives the same archive |
+| `asd-<version>-<target>.tar.gz` | `asd`, `asd-server`, LICENSE, NOTICE and README. The same binaries always give the same archive |
 | `MachineInk.Asd*.nupkg` | A pointer package, one package per platform, and `MachineInk.Asd.Native` |
 | `pi-asd-<version>.tgz` | The Pi package |
-| `asd-<version>.cdx.json` | Every dependency, in CycloneDX format |
+| `asd-<version>.cdx.json` | Every dependency of both programs and of the web view, in CycloneDX format |
 | `SHA256SUMS` | Checksums of all of the above |
 
 Each file has build provenance: `gh attestation verify FILE -R machineink/asd`.
@@ -75,6 +75,7 @@ If a secret was missing, add it and re-run the skipped job.
 ## Try the packages locally
 
 ```bash
+(cd web && npm ci && npm run build) && cargo build --release -p asd -p asd-server
 scripts/package-release.py 0.1.0 aarch64-apple-darwin target/release dist
 packaging/homebrew/render.sh --url-base "file://$PWD/dist" 0.1.0 dist asd.rb   # needs all four archives
 packaging/nuget/pack.sh dist 0.1.0 nupkg                                       # needs all four, and .NET 10

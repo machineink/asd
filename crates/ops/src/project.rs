@@ -214,7 +214,15 @@ impl Project {
         let head = git(&self.top, &["rev-parse", "--verify", "HEAD"]);
         let status = git(
             &self.top,
-            &["status", "--porcelain", "--", ".", ":(exclude,top).asd"],
+            // Without taking git's lock, which would get in the way of a commit made meanwhile.
+            &[
+                "--no-optional-locks",
+                "status",
+                "--porcelain",
+                "--",
+                ".",
+                ":(exclude,top).asd",
+            ],
         );
         Tree {
             // If git cannot say, assume the worst.

@@ -8,6 +8,6 @@ Directory: `components/`
 * [asd-knowledge](asd-knowledge.md) - The only crate that uses akb: recall, lessons, the knowledge check, and one graph of work and knowledge.
 * [asd-mcp](asd-mcp.md) - The MCP server: 13 tools over asd-ops, with an rmcp adapter for stdio.
 * [asd-ops](asd-ops.md) - What each command does, shared by the command line and the MCP server. It prints nothing and asks nothing.
-* [asd-server (planned)](asd-server.md) - The planned second binary: web view, HTTP API, HTTP MCP, sign-in and metrics endpoint.
+* [asd-server](asd-server.md) - The second binary: a read-only web view of a project, its JSON API and a metrics endpoint.
 * [asd-store](asd-store.md) - Storage for asd: items, dependencies, the event log, leases, checks, sync, plans and JSONL exchange, applying asd-core's rules inside transactions.
 * [asd-telemetry](asd-telemetry.md) - Turns the event log into delivery metrics and spans, and sends them to an OpenTelemetry collector.

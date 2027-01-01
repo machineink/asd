@@ -1,6 +1,6 @@
 # Architecture
 
-`asd` is a thin command line. `asd-ops` holds what each command does, so that every interface runs the same code, and nothing in it prints or asks. `asd-store` applies the rules of `asd-core` inside database transactions. `asd-check` runs the commands a person approved. `asd-telemetry` turns the log into metrics and spans. `asd-knowledge` reads and writes the project's akb bundle, and is the only crate that knows akb.
+`asd` is a thin command line, and `asd-server` a thin web server. `asd-ops` holds what each command does, so that every interface runs the same code, and nothing in it prints or asks. `asd-store` applies the rules of `asd-core` inside database transactions. `asd-check` runs the commands a person approved. `asd-telemetry` turns the log into metrics and spans. `asd-knowledge` reads and writes the project's akb bundle, and is the only crate that knows akb.
 
 ![Crates](diagrams/crates.svg)
 
@@ -109,6 +109,18 @@ A definition is an event, `level-set` or `level-removed`, kept under `slo/ID` or
 - **`ready` reads little:** only bugs, and only those open or closed since the longest window began. `crates/ops/tests/perf.rs` keeps it under 150 ms at 10,000 items.
 
 A metric check is measured again by `asd close GOAL`. Other results hold for a commit, but this one changes with time.
+
+## Web view
+
+`asd-server` is a second program, and a library so that tests can start it. `crates/ops/src/pages.rs` has one function for each page, so a page is one request. The files in `web/dist` are compiled in by `build.rs`. Without them the program builds and has only its API; release builds set `ASD_WEB=required` and then refuse.
+
+- **It cannot change work.** There is no route that writes, and only `GET` and `HEAD` are answered. What a person must do is shown as a command.
+- **Other web sites cannot read it.** A page elsewhere could point a name of its own at `127.0.0.1`, and the browser would let it read the answers. So a request whose `Host` is not this machine gets 421. There are no CORS headers either.
+- **Text stays text.** Agents write titles and notes. The page never makes HTML, Markdown or links of them, and shows characters that would turn the reading direction around. The content policy allows no script but its own files, and a new nonce for each page lets Mantine add its styles.
+- **One connection reads,** one question at a time. It opens the file again if sync or a restore put another in its place. A thread looks at the file's size and time, counts events only if they changed, and then tells every open page to ask again.
+- **Hidden tabs let go of their stream,** because a browser keeps only six connections to one server.
+
+With a year of work, each page takes under 0.2 seconds (`crates/ops/tests/perf.rs`).
 
 ## Two engines
 

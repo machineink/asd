@@ -430,6 +430,12 @@ It also pushes over OTLP once a minute when an endpoint is set.
 | `pause_in` takes any state | Only `waiting` | In any other state someone could be working on it |
 | `ready` and `claim` under 150 ms with any levels | 68 ms with five of them over 28 days. About 175 ms with an SLO on every task over a whole year | It has to read that year |
 | | `asd status` takes 0.1 s at 10,000 items, not 2.5 s | It read every item again for each mission. The timing test found it |
+| Charts from Mantine | A small component of our own | Three simple charts did not need it. The first load is 177 kB compressed, not 266 |
+| One thread owns the store and takes questions from a channel | A lock around it | It does the same with less code |
+| Each route under 300 ms | Under 190 ms | Every page reads the items once |
+| `scripts/sample-project.sh` | `sample-project.py` | Approving needs a terminal, which Python can pretend to be |
+| | The page shows the project's name | To tell tabs apart |
+| | `licenses.txt` in the web view | The licences of React, Mantine and the fonts ask for it |
 | Version 0.3.0 at the end | At the start | The Pi extension needs `asd usage`, and must say so |
 
 ## Order

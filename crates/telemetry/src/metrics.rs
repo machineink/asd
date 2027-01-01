@@ -189,8 +189,7 @@ pub fn metrics(log: &Log, now: i64) -> Vec<Metric> {
                 }
                 opened.add(labels([("severity", &life.severity)]), 1.0);
                 recent_bugs += usize::from(recent(at));
-                let cause = o.causes.get(id).and_then(|c| o.mission(c));
-                match cause.or_else(|| o.mission(id)) {
+                match o.origin(id) {
                     Some(m) => {
                         bugs_known += 1;
                         bugs_escaped += usize::from(accepted.get(m).is_some_and(|t| *t < at));

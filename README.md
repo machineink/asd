@@ -6,9 +6,9 @@ A command-line tool for coding agents to plan, claim, verify and close work, and
 - **Many agents, no collisions.** Claims are leases. If an agent dies, its work returns to the queue with its notes.
 - **People stay in charge.** A person approves each plan and the commands it may run, and accepts the result.
 - **They learn.** An agent leaves behind what the next one needs, and the next one sees it when it fits.
-- **No server.** Work lives in one embedded, versioned database that clones can sync and merge.
+- **No server needed.** Work lives in one embedded, versioned database that clones can sync and merge.
 
-**Status:** 0.3.0 in progress. The command line, knowledge, the MCP server, the Pi extension, metrics and service levels work. Packages are built and tested, but nothing is published yet. The web view comes next: see the [specification](.internal/specs/2026-12-30-asd-design.md).
+**Status:** 0.3.0 in progress. The command line, knowledge, the MCP server, the Pi extension, metrics, service levels and the web view work. Packages are built and tested, but nothing is published yet. The [specification](.internal/specs/2026-12-30-asd-design.md) says what comes next.
 
 ## Work model
 
@@ -36,6 +36,8 @@ Until then, install from source with Rust 1.95 or later and a C compiler:
 ```bash
 CFLAGS=-g0 cargo install --git https://github.com/machineink/asd asd
 ```
+
+For the web view, install `asd-server` the same way from a checkout, after `npm ci && npm run build` in `web`. Without that step you get its API only.
 
 `CFLAGS=-g0` matters: without it, compiling the database engine takes over 5 minutes instead of about 45 seconds. Builds from a checkout set it for you.
 
@@ -196,7 +198,7 @@ asd.agent.tokens direction=input model=…  1804210
 Lead and cycle time, first-pass ratio, check runs, bug rates and escapes, rework, tokens and cost. Each is calculated from the log every time, so the same log gives the same numbers on any machine. Its JSON says exactly what each one counts, and `asd show ID` adds up tokens and cost for an item and everything under it.
 
 - **OpenTelemetry:** `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 asd metrics push`, from cron or CI. A mission becomes a trace, with its goals, each turn of work and each check run inside. Sending twice changes no total.
-- **Prometheus:** scrape the collector, or write `asd metrics show --format prometheus` to a file for node_exporter.
+- **Prometheus:** scrape `asd-server` or the collector, or write `asd metrics show --format prometheus` to a file for node_exporter.
 - **Private:** titles, text, commands and names of people or agents are never sent. Item IDs are, on spans only, and the IDs of service levels are labels.
 
 Two things need help. File a bug with `--caused-by` and the task, goal or mission behind it, or nobody can tell whether it escaped. Tokens come from the Pi extension, or from `asd usage` in any other harness.
@@ -213,7 +215,7 @@ An SLO is a target you set yourself, such as 90% of P1 bugs closed within 24 hou
 ```console
 $ asd slo
 p1-fix-time [at risk] 3 of 35 missed, 14.29% of the budget left
-  at least 90% of closed bugs of P1 have time_to_close <= 24h, over 28d
+  At least 90% of P1 bugs are closed within 24h, over 28d
   Missed by b-7k2qd, b-9fx3a, b-4mw0c
 $ asd ready
 b-3m8xw  P2  open         bug       Login fails  (sla client-p1 due 2027-01-04T10:00:00Z)
@@ -222,6 +224,20 @@ b-3m8xw  P2  open         bug       Login fails  (sla client-p1 due 2027-01-04T1
 - **Late work comes first.** `asd ready` and `asd claim` offer bugs by when they are due, then bugs that a missed target is about, then the usual order. `asd status` starts with what is not on target, and `asd prime` and Pi's footer say when the work in hand is due.
 - **A goal can require a target:** `checks = [{ metric = "p1-fix-time" }]`.
 - **Only a person sets them,** at a terminal, and sees what gets easier. An agent can raise a bug's severity, but lowering it does not get the bug out of an SLA. Work that is already late counts while it is open, and if it is cancelled.
+
+## Web view
+
+```bash
+asd-server        # in a project, then open http://127.0.0.1:7337
+```
+
+<p align="center"><img src="docs/images/web-view.png" alt="The first page, with example numbers. It says: Not on target. 1 bug is late for Example client, and fix-time has 14% of its error budget left. Below are missions with their goals, and promises with what is late." width="720"></p>
+
+The first sentence answers one question: is delivery on target, and if not, where? Below it are missions, promises and targets. Other pages show a mission's goals and what proves them, an item's history, who works on what and what waits for a person, and bugs, rework and lead time by week. Changes appear within a second.
+
+- **It only reads.** Where a person must decide, it shows the command to run.
+- **This machine only.** It listens on `127.0.0.1` and `::1` and refuses any other address, because it has no sign-in yet. Anyone with an account on this machine can read it.
+- **For other tools:** the same answers as JSON under `/api/v1`, and `/metrics` for Prometheus. With `OTEL_EXPORTER_OTLP_ENDPOINT` set, it sends metrics every minute, and then you need no cron job.
 
 ## Commands
 
@@ -276,11 +292,12 @@ Epics become missions with a goal for their tasks. Imported missions are drafts:
 
 ## Crates
 
-<p align="center"><img src="docs/diagrams/crates.svg" alt="Crate dependency graph: the asd binary uses asd-mcp and asd-ops, then asd-knowledge and asd-telemetry, asd-store, asd-check and asd-core" width="720"></p>
+<p align="center"><img src="docs/diagrams/crates.svg" alt="Crate dependency graph: the asd binary uses asd-mcp and asd-ops, the asd-server binary uses asd-ops, then asd-knowledge and asd-telemetry, asd-store, asd-check and asd-core" width="720"></p>
 
 | Crate | What |
 |---|---|
 | `asd` (`bins/asd`) | The command line |
+| `asd-server` (`bins/asd-server`, `web`) | The web view, its API and `/metrics` |
 | `asd-mcp` (`crates/mcp`) | 13 tools for coding agents, over stdio |
 | `asd-ops` (`crates/ops`) | What each command does, shared by every interface. Prints nothing |
 | `asd-knowledge` (`crates/knowledge`) | Recall, lessons, the knowledge check and the graph. The only crate that uses akb |

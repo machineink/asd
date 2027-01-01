@@ -1,0 +1,41 @@
+[package]
+name = "asd-server"
+description = "asd-server: a read-only web view, JSON API and metrics endpoint for an asd project."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+# akb is not on crates.io, so neither is this.
+publish = false
+
+[[bin]]
+name = "asd-server"
+path = "src/main.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = ["doltlite"]
+doltlite = ["asd-ops/doltlite"]
+sqlite = ["asd-ops/sqlite"]
+
+[dependencies]
+asd-ops.workspace = true
+axum.workspace = true
+clap.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal", "sync"] }
+
+[dev-dependencies]
+asd-check.workspace = true
+asd-core.workspace = true
+asd-store.workspace = true
+tempfile.workspace = true

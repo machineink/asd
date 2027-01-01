@@ -9,8 +9,9 @@ use asd_core::{
     time,
 };
 use asd_store::{CheckDef, CheckState, Claim, Event, Usage};
+use asd_telemetry::levels::Report;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// An item with readable times.
 pub fn item_json(i: &Item) -> Value {
@@ -33,7 +34,7 @@ pub fn claim_json(c: &Claim, with_token: bool) -> Value {
 pub fn check_json(c: &CheckDef, s: CheckState, approved: bool) -> Value {
     json!({"id": c.id, "kind": c.spec.kind(), "spec": c.spec, "required": c.required, "state": s, "approved_here": approved})
 }
-fn event_json(e: &Event) -> Value {
+pub(crate) fn event_json(e: &Event) -> Value {
     json!({"at": time::format(e.at), "actor": e.actor, "type": e.kind, "data": e.data})
 }
 fn row(i: &Item) -> String {
@@ -56,7 +57,7 @@ fn rows<'a>(v: impl IntoIterator<Item = &'a Item>, none: &str) -> String {
 }
 
 /// What models used on these items together, or `None` if nobody recorded any.
-fn used(p: &Project, ids: &HashSet<&str>) -> Result<Option<Value>, Fail> {
+pub(crate) fn used(p: &Project, ids: &HashSet<&str>) -> Result<Option<Value>, Fail> {
     let (mut tokens, mut cost, mut any) = (0u64, None, false);
     for e in p.store.events(0, &["usage"])? {
         if !ids.contains(e.item.as_str()) {
@@ -207,10 +208,15 @@ pub fn ready(p: &Project, limit: usize) -> Out {
 
 pub fn status(p: &Project, id: Option<&str>) -> Out {
     let t = now();
-    let items = match id {
-        Some(id) => p.store.subtree(id)?,
-        None => p.store.items()?,
+    let all = p.store.items()?;
+    let going = levels::look(p, t, false, Some(&all))?;
+    let Some(id) = id else {
+        return status_of(p, &all, &all, t, &going);
     };
+    status_of(p, &p.store.subtree(id)?, &all, t, &going)
+}
+/// The state of `items`, out of `all`.
+pub(crate) fn status_of(p: &Project, items: &[Item], all: &[Item], t: i64, going: &Report) -> Out {
     let within: HashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
     let count = |s: State| {
         items
@@ -218,7 +224,7 @@ pub fn status(p: &Project, id: Option<&str>) -> Out {
             .filter(|i| i.kind.claimable() && i.state == s)
             .count()
     };
-    let outline = graph::Outline::new(&items);
+    let outline = graph::Outline::new(items);
     let mut plans = vec![];
     let mut needs = vec![];
     for m in items
@@ -237,7 +243,7 @@ pub fn status(p: &Project, id: Option<&str>) -> Out {
         }
     }
     let by = |id: &str| items.iter().find(|i| i.id == id);
-    for i in &items {
+    for i in items {
         // A draft under a draft is approved with its parent.
         let parent = i.parent.as_deref().and_then(by).map(|p| p.state);
         if i.state == State::Draft && parent != Some(State::Draft) {
@@ -258,7 +264,7 @@ pub fn status(p: &Project, id: Option<&str>) -> Out {
     }
     let ready = p
         .store
-        .ready(t)?
+        .ready_among(all, t, &HashMap::new())?
         .iter()
         .filter(|i| within.contains(i.id.as_str()))
         .count();
@@ -270,13 +276,12 @@ pub fn status(p: &Project, id: Option<&str>) -> Out {
         .collect();
     let elsewhere: Vec<String> = p
         .store
-        .claimed_elsewhere()?
+        .elsewhere(all)?
         .into_iter()
         .filter(|i| within.contains(i.id.as_str()))
         .map(|i| i.id)
         .collect();
-    let going = levels::going(p, t)?;
-    let headline = levels::headline(&going);
+    let headline = levels::headline(going);
     let claimed = |c: &Claim| {
         let mut v = claim_json(c, false);
         if let Some((due, level)) = going.due(&c.item) {

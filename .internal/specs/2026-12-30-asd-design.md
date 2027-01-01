@@ -79,7 +79,7 @@ IDs are a kind prefix and a random base-32 suffix, such as `m-7k2qd` or `t-9fx3a
 
 ## Architecture
 
-There are two binaries, as in akb. `asd` contains the CLI and the stdio MCP server. `asd-server` contains the web view, HTTP API, HTTP MCP and metrics endpoint. Both call the same core, and the core performs no I/O.
+There are two binaries, as in akb. `asd` contains the CLI and the stdio MCP server. `asd-server` contains the web view, its JSON API and a metrics endpoint. HTTP MCP and sign-in join it in phase 5. Both call the same core, and the core performs no I/O.
 
 *Diagram: Every interface goes through one core, so the rules never differ (asd architecture: interfaces, core, adapters and external systems)*
 
@@ -432,7 +432,7 @@ Cost per goal is a report, not a metric, because item IDs would create too many 
 
 ### Export
 
-- `asd-server` exports metrics over OTLP and offers `/metrics` for Prometheus.
+- `asd-server` exports metrics over OTLP every minute, if an endpoint is set, and offers `/metrics` for Prometheus.
 - `asd metrics push` does the same once, for cron or CI.
 - Every exporter of a project sends the same series with the same values, because all read the same log. One is enough.
 - Commands send nothing, so a collector can never fail or delay one. The exporter builds spans from the log: a mission is a trace, with goals, turns of work and check runs inside.
@@ -489,13 +489,15 @@ The web view answers one question first: is delivery on target, and if not, wher
 
 | Page | Shows |
 | --- | --- |
-| Overview | Campaigns with progress, budgets left, SLAs at risk |
-| Mission | Goals with check results, blockers, bugs, cost |
+| Overview | One sentence that answers it, with links; then missions with progress, SLA deadlines, budgets left |
+| Mission | Goals with check results, blockers, bugs, tokens and cost |
 | Item | Text, links, notes, evidence and full history |
-| Agents | Live claims, expired claims, items waiting for a person |
-| Quality | Bug rate, escapes, rework and lead time over time |
+| Agents | What waits for a person, with the command to run; live and expired claims |
+| Quality | Bugs filed, closed and escaped, rework and lead time, by week |
 
-The interface uses React and Mantine and is compiled into the asd-server binary, so there is nothing else to deploy. It reads a JSON API under `/api/v1` and receives updates over server-sent events.
+The interface uses React and Mantine and is compiled into the asd-server binary, so there is nothing else to deploy. It reads a JSON API under `/api/v1`, one request for each page, and receives updates over server-sent events within a second.
+
+Stored text is always shown as plain text, because agents write it. State is never shown by colour alone. The pages work with a keyboard, in light and dark, and at a phone's width; CI checks that in Chromium and WebKit.
 
 Phase 5 adds approve, accept and manual checks for signed-in people.
 
@@ -512,7 +514,8 @@ The main threat is work data that makes an agent or `asd` run something harmful.
 | An agent approves its own work | Person-only commands need a terminal prompt and are absent from MCP |
 | An agent weakens a check | Changed checks return the goal to draft |
 | Secrets end up in notes or knowledge | Pattern scan rejects the write and names the field |
-| Web view is exposed | Listens on 127.0.0.1 by default; any other address requires OIDC or tokens |
+| Web view is exposed | Listens on 127.0.0.1 and ::1 only. From phase 5, another address requires OIDC or tokens |
+| A web page elsewhere reads the web view | Requests for any other host name are refused, and there are no CORS headers |
 | Tokens leak | Stored as hashes, scoped to read, agent or person |
 
 **Known limit:** an agent with full shell access runs as the same operating-system user. It could imitate a person locally or edit the database. The terminal prompt deters mistakes, not a determined agent. Strong separation needs phase 5, where people sign in and agents hold agent-only tokens.

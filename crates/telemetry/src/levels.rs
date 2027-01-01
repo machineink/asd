@@ -604,6 +604,14 @@ pub struct SloReport {
     pub misses: Vec<String>,
 }
 
+impl SloReport {
+    /// How many of these events may miss before the target is missed.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub fn allowed(&self) -> u64 {
+        allowed(&self.slo, self.total).floor() as u64
+    }
+}
+
 /// One deadline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
@@ -712,14 +720,20 @@ pub struct Report {
     pub first: HashMap<String, Urgent>,
 }
 
+fn round(v: f64) -> f64 {
+    (v * 1e6).round() / 1e6
+}
+/// Rounded, because 1 - 0.9 is not quite 0.1 and the edges matter.
+#[allow(clippy::cast_precision_loss)]
+fn allowed(slo: &Slo, total: u64) -> f64 {
+    round((1.0 - slo.target) * total as f64)
+}
 #[allow(clippy::cast_precision_loss)]
 fn budget(slo: &Slo, total: u64, missed: u64) -> (Option<f64>, Budget) {
     if total < slo.min_events || total == 0 {
         return (None, Budget::TooFew);
     }
-    // Rounded, because 1 - 0.9 is not quite 0.1 and the edges matter.
-    let round = |v: f64| (v * 1e6).round() / 1e6;
-    let allowed = round((1.0 - slo.target) * total as f64);
+    let allowed = allowed(slo, total);
     let missed = missed as f64;
     let left = match missed {
         0.0 => 1.0,

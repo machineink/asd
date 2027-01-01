@@ -33,11 +33,12 @@ class Asd < Formula
 
   def install
     # LICENSE, NOTICE and README.md are installed into the prefix automatically (metafiles).
-    bin.install "asd"
+    bin.install "asd", "asd-server"
   end
 
   test do
     assert_match "\"version\": \"#{version}\"", shell_output("#{bin}/asd version")
+    assert_match version.to_s, shell_output("#{bin}/asd-server --version")
     system bin/"asd", "init"
     system bin/"asd", "plan", "new", "plan.toml"
     assert_match "\"change\": \"new\"", shell_output("#{bin}/asd plan apply plan.toml")

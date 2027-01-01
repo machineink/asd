@@ -58,7 +58,7 @@ fn only_a_person_sets_them_and_sees_what_changes() {
     let s = apply(p, FILE);
     assert!(s.contains("new SLO fast-fix"), "{s}");
     assert!(
-        s.contains("at least 50% of closed bugs of P1 or P2 have time_to_close <= 1s, over 28d"),
+        s.contains("At least 50% of P1 or P2 bugs are closed within 1s, over 28d"),
         "{s}"
     );
     assert!(
