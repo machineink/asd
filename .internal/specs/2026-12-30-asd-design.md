@@ -48,7 +48,7 @@ Each level answers a different question, and only tasks and bugs can be claimed.
 | --- | --- | --- | --- |
 | Campaign | Why are we doing this? | Intent, end state, owner | A person accepts it, with every mission closed or cancelled |
 | Mission | What will we deliver? | Deliverable, owner | A person accepts it, with every goal met or cancelled |
-| Goal | What must be true? | Outcome, at least one check | Every required check passes on the current commit |
+| Goal | What must be true? | Outcome, at least one check | Every required check passes on the current commit, and its tasks and bugs are finished or cancelled |
 | Task | What does an agent do next? | Title, definition of done | The claim holder closes it with evidence |
 | Bug | What is broken? | Severity, how it was found | The claim holder closes it with a fix and a check |
 
@@ -193,6 +193,8 @@ Memory mode is for tests and dry runs. DoltHub calls DoltLite [a beta](https://w
 ### Claims
 
 A claim is a lease with a random token, 15 minutes by default. Updating or closing the item needs that token. If a lease expires, the item returns to `ready` and the next holder sees the earlier notes.
+
+An actor holds one claim at a time: `claim` again returns the one it holds, and another item needs `--another`. Closing again what the same actor closed returns the first result.
 
 ### Sync
 

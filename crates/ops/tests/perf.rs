@@ -134,7 +134,7 @@ fn commands_and_pages_stay_quick_with_levels() {
                 "ready",
                 (|p| view::ready(p, 20)) as fn(&Project) -> asd_ops::Out,
             ),
-            ("claim", |p| work::claim(p, None, None)),
+            ("claim", |p| work::claim(p, None, None, true)),
             ("status", |p| view::status(p, None)),
         ] {
             let mut took: Vec<u128> = (0..20)

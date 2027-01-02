@@ -419,11 +419,14 @@ fn shell_syntax_in_a_check_is_refused_early() {
 }
 #[test]
 fn a_mission_is_accepted_by_a_person_when_its_goals_are_met() {
-    let (d, m, g, _) = planned("true");
+    let (d, m, g, t) = planned("true");
     assert_eq!(fails(d.path(), &["accept", &m]).1, "personNeedsTerminal");
     assert_eq!(fails(d.path(), &["close", &m]).0, 1);
     assert!(person(d.path(), &["accept", &m], &m).contains("is still open"));
     ok(d.path(), &["check", "run", &g]);
+    // Its checks pass, but a task under it is not finished, and would be stranded.
+    assert_eq!(fails(d.path(), &["close", &g]), (1, "openWork".into()));
+    ok(d.path(), &["cancel", &t, "--reason", "not needed"]);
     ok(d.path(), &["close", &g]);
     assert_eq!(
         ok(d.path(), &["status"])["needs_person"][0]["need"],

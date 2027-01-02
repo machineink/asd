@@ -43,7 +43,7 @@ Outcome, at least one required check
 
 # Closes when
 
-Every required check passes on the current commit with nothing uncommitted (`asd close` after `asd check run`).
+Every required check passes on the current commit with nothing uncommitted (`asd close` after `asd check run`), and every task and bug under it is closed or cancelled. Otherwise `asd close` is refused with `openWork`, because work under a closed goal could never be ready again.
 
 # Notes
 

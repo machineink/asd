@@ -21,6 +21,14 @@ Changes to asd, newest first. Breaking changes say what to change.
   `outsideRepo`. `asd guide errors` lists them.
 - **`--priority` out of range is a usage error** (exit 4), found before anything opens, on
   `new` and `edit`.
+- **One claim at a time.** `asd claim` with no ID returns the claim you already hold, with
+  `"already": true`, instead of taking a second item. Claiming another item while holding one is
+  exit 5 with reason `alreadyHolding`; pass `--another` (MCP: `"another": true`) to hold both.
+- **A goal closes only when its work is finished.** `asd close GOAL` is refused with `openWork`
+  while a task or bug under it is open, in progress or waiting. Close or cancel them first. Before,
+  they were left under a closed goal where they could never be ready again.
+- **Closing again is safe.** Closing what you closed yourself returns the first result, with or
+  without the token. Closing work someone else finished is `alreadyDone`.
 - **`asd knowledge status` answers without a bundle:** exit 0 with `"path": null` and
   `"exists": false`, or the configured path with `"exists": false` when the bundle is not in this
   checkout. Learning without a bundle is still refused, with exit 1 instead of 4.

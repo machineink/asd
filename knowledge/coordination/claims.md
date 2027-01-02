@@ -40,6 +40,8 @@ x-okf-class: asd:Claim
 - Updating or closing needs the token. Otherwise: exit 5, `ClaimLost`.
 - An expired lease returns the item to ready; the next holder sees earlier notes.
 - A person can force-release a claim (event `forced`).
+- One at a time: claiming again returns the one held; another needs `--another`.
+- Closing again returns the first result.
 
 # Mechanism
 
