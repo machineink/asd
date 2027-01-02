@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 
 A claim is renewed for as long as it was taken. Before, each renewal used the project's default, so a claim taken for two hours was cut to 15 minutes.
 

@@ -2,7 +2,7 @@
 
 Changes to asd, newest first. Breaking changes say what to change.
 
-## Unreleased
+## 0.1.1
 
 ### Breaking
 

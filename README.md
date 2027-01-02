@@ -8,7 +8,7 @@ A command-line tool for coding agents to plan, claim, verify and close work, and
 - **They learn.** An agent leaves behind what the next one needs, and the next one sees it when it fits.
 - **No server needed.** Work lives in one embedded, versioned database that clones can sync and merge.
 
-**Status:** 0.1.0, the first release. The command line, knowledge, the MCP server, the Pi extension, metrics, service levels and the web view work. The [specification](.internal/specs/2026-12-30-asd-design.md) says what comes next.
+**Status:** 0.1.1. The command line, knowledge, the MCP server, the Pi extension, metrics, service levels and the web view work. The [specification](.internal/specs/2026-12-30-asd-design.md) says what comes next.
 
 ## Work model
 
