@@ -53,7 +53,9 @@ fn only_settings_are_offered_to_git() {
 #[test]
 fn errors_are_envelopes_with_stable_codes() {
     let d = tempfile::tempdir().unwrap();
-    assert_eq!(fails(d.path(), &["ready"]), (2, "noProject".into()));
+    // No project is something not found, not a broken file: asd doctor cannot help.
+    assert_eq!(fails(d.path(), &["ready"]), (1, "noProject".into()));
+    assert_eq!(json(&asd(d.path(), &["ready"]))["error"]["code"], 404);
     let d = project();
     assert_eq!(
         fails(d.path(), &["show", "t-zzzzz"]),
@@ -67,11 +69,21 @@ fn errors_are_envelopes_with_stable_codes() {
         fails(d.path(), &["task", "new", "x"]),
         (1, "validationError".into())
     );
+    // A priority out of range is a wrong argument, found before anything opens.
+    assert_eq!(
+        fails(d.path(), &["task", "new", "x", "--priority", "9"]),
+        (4, "usageError".into())
+    );
+    assert_eq!(
+        fails(d.path(), &["edit", "t-zzzzz", "--priority", "-1"]),
+        (4, "usageError".into())
+    );
+    // The code is the HTTP status for the same answer, as asd-server sends it.
     let o = asd(d.path(), &["show", "t-zzzzz"]);
     let e = &json(&o)["error"];
     assert_eq!(
         (e["kind"].as_str(), e["code"].as_i64()),
-        (Some("validation"), Some(400))
+        (Some("validation"), Some(404))
     );
     assert!(String::from_utf8_lossy(&o.stderr).starts_with("error[validation]: "));
 }

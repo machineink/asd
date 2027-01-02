@@ -1,7 +1,7 @@
 //! Creating and approving whole trees.
 use crate::{
     Db, MAX_TEXT, MAX_TITLE, Result, Store, StoreError, all, apply, check_severity, checks, event,
-    fresh_id, get, guard, insert, insert_block, is_person, rule,
+    fresh_id, get, guard, insert, insert_block, is_person, rule, rule_as,
 };
 use asd_check::CheckSpec;
 use asd_core::{
@@ -102,7 +102,10 @@ pub(crate) fn create_in(db: &Db, plan: &Plan, now: i64, actor: &str) -> Result<V
             ));
         }
         if parent.as_ref().is_some_and(|p| p.2.is_done()) {
-            return rule(format!("the parent of {:?} is already done", p.title));
+            return rule_as(
+                "parentDone",
+                format!("the parent of {:?} is already done", p.title),
+            );
         }
         let i = Item {
             id: id.clone(),
@@ -183,10 +186,13 @@ impl Store {
                 }
                 let defs = checks::defs(db, &i.id)?;
                 if i.kind == Kind::Goal && !defs.iter().any(|c| c.required) {
-                    return rule(format!("{} has no required check", i.id));
+                    return rule_as("noRequiredCheck", format!("{} has no required check", i.id));
                 }
                 if let Some(c) = defs.iter().find(|c| !hashes.contains(&c.hash)) {
-                    return rule(format!("check {} changed; review it again", c.id));
+                    return rule_as(
+                        "checkChanged",
+                        format!("check {} changed; review it again", c.id),
+                    );
                 }
                 if i.state == State::Draft {
                     opened.push(apply(db, &i.id, Action::Approve, now, by, &json!({}))?);
@@ -211,17 +217,28 @@ impl Store {
             let child = match i.kind {
                 Kind::Campaign => Kind::Mission,
                 Kind::Mission => Kind::Goal,
-                k => return rule(format!("a {} is closed, not accepted", k.as_str())),
+                k => {
+                    return rule_as(
+                        "wrongKind",
+                        format!("a {} is closed, not accepted", k.as_str()),
+                    );
+                }
             };
             let kids: Vec<Item> = all(db)?
                 .into_iter()
                 .filter(|k| k.kind == child && k.parent.as_deref() == Some(id))
                 .collect();
             if let Some(k) = kids.iter().find(|k| !k.state.is_done()) {
-                return rule(format!("{} is still {}", k.id, k.state.as_str()));
+                return rule_as(
+                    "openWork",
+                    format!("{} is still {}", k.id, k.state.as_str()),
+                );
             }
             if !kids.iter().any(|k| k.state == State::Closed) {
-                return rule(format!("{id} has no finished {}", child.as_str()));
+                return rule_as(
+                    "nothingFinished",
+                    format!("{id} has no finished {}", child.as_str()),
+                );
             }
             apply(db, id, Action::Close, now, by, &json!({}))
         })?;

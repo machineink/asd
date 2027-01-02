@@ -346,12 +346,14 @@ fn without_a_bundle_it_says_so_before_closing() {
     ok(d.path(), &["claim", &t]);
     assert_eq!(
         fails(d.path(), &["close", &t, "--learned", "x"]),
-        (4, "noKnowledge".into())
+        (1, "noKnowledge".into())
     );
     assert_eq!(ok(d.path(), &["show", &t])["state"], "in_progress");
+    // A status answers, even when there is nothing to report.
+    let v = ok(d.path(), &["knowledge", "status"]);
     assert_eq!(
-        fails(d.path(), &["knowledge", "status"]),
-        (4, "noKnowledge".into())
+        (v["path"].clone(), v["exists"].clone()),
+        (serde_json::json!(null), serde_json::json!(false))
     );
     // And then it has one.
     assert_eq!(ok(d.path(), &["knowledge", "init"])["created"], true);
@@ -456,7 +458,7 @@ fn a_goal_can_require_sound_knowledge() {
     );
     assert_eq!(
         fails(d.path(), &["check", "add", &g, "--knowledge", "../other"]),
-        (1, "validationError".into())
+        (1, "outsideRepo".into())
     );
     let v = ok(
         d.path(),

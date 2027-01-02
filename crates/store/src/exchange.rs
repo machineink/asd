@@ -1,7 +1,7 @@
 //! JSONL: a complete export that can be restored, and beads issues in both directions.
 use crate::{
     Db, MAX_TEXT, MAX_TITLE, Result, Store, StoreError, Val, all, event, fresh_id, get, guard,
-    insert, insert_block, problems, rule, schema::TABLES,
+    insert, insert_block, problems, rule, rule_as, schema::TABLES,
 };
 use asd_core::{
     model::{Item, Kind},
@@ -392,7 +392,7 @@ impl Importer<'_> {
             }
             if kind == "blocks" {
                 match insert_block(self.db, from, to, self.now, self.actor) {
-                    Err(StoreError::Rule(m)) => self.report.skipped.push((name, m)),
+                    Err(StoreError::Rule(_, m)) => self.report.skipped.push((name, m)),
                     r => r?,
                 }
             } else {
@@ -624,27 +624,27 @@ impl Store {
                 None => Ok(None),
                 Some(l) => {
                     let l = l.map_err(|e| StoreError::Sql(format!("reading the export: {e}")))?;
-                    serde_json::from_str(&l)
-                        .map(Some)
-                        .map_err(|e| StoreError::Rule(format!("the export is damaged: {e}")))
+                    serde_json::from_str(&l).map(Some).map_err(|e| {
+                        StoreError::Rule("notAnExport", format!("the export is damaged: {e}"))
+                    })
                 }
             }
         };
         let head = next()?.unwrap_or_default();
         let want = crate::schema::WORK.len() as i64;
         match head["schema"].as_i64().filter(|_| head["_type"] == "asd") {
-            None => return rule("this is not an asd export"),
+            None => return rule_as("notAnExport", "this is not an asd export"),
             Some(have) if have > want => return Err(StoreError::NewerSchema { have, want }),
             Some(_) => {}
         }
         self.work.tx(|db| {
             if !all(db)?.is_empty() {
-                return rule("restoring needs an empty project");
+                return rule_as("notEmpty", "restoring needs an empty project");
             }
             let mut n = 0;
             while let Some(v) = next()? {
                 let Some(t) = TABLES.iter().find(|t| v["_type"] == t.name) else {
-                    return rule(format!("unknown record {}", v["_type"]));
+                    return rule_as("notAnExport", format!("unknown record {}", v["_type"]));
                 };
                 let args = t
                     .cols
@@ -662,7 +662,10 @@ impl Store {
             }
             let bad = problems(db)?;
             if !bad.is_empty() {
-                return rule(format!("the export is not consistent: {}", bad.join("; ")));
+                return rule_as(
+                    "notAnExport",
+                    format!("the export is not consistent: {}", bad.join("; ")),
+                );
             }
             Ok(n)
         })

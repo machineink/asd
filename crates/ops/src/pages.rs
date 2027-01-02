@@ -210,7 +210,10 @@ fn check(c: &CheckDef, state: Value, approved: bool) -> Value {
 pub fn mission(p: &Project, id: &str) -> Result<Value, Fail> {
     let top = p.store.item(id)?;
     if !matches!(top.kind, Kind::Campaign | Kind::Mission) {
-        return Err(Fail::rule(format!("{id} is not a mission or campaign")));
+        return Err(Fail::rule_as(
+            "wrongKind",
+            format!("{id} is not a mission or campaign"),
+        ));
     }
     let t = now();
     let items = p.store.items()?;

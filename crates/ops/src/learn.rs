@@ -97,7 +97,7 @@ fn root(p: &Project) -> Result<PathBuf, Fail> {
     match &p.config.knowledge {
         Some(k) => p.inside(&k.path),
         None => Err(Fail::new(
-            exit::USAGE,
+            exit::VALIDATION,
             "noKnowledge",
             "this project has no knowledge bundle to learn into",
         )
@@ -407,10 +407,13 @@ pub fn init(p: &Project, dir: Option<&Path>) -> Out {
     let set = p.config.knowledge.as_ref().map(|k| k.path.clone());
     let path = match (dir, &set) {
         (Some(d), Some(s)) if d != s => {
-            return Err(Fail::rule(format!(
-                "this project already uses {}; change [knowledge] in .asd/config.toml",
-                s.display()
-            )));
+            return Err(Fail::rule_as(
+                "otherBundle",
+                format!(
+                    "this project already uses {}; change [knowledge] in .asd/config.toml",
+                    s.display()
+                ),
+            ));
         }
         (Some(d), _) => d.to_path_buf(),
         (None, Some(s)) => s.clone(),
@@ -452,17 +455,24 @@ fn waiting(store: &Store) -> Result<Vec<Value>, Fail> {
 
 pub fn status(p: &Project) -> Out {
     let waiting = waiting(&p.store)?;
-    let (n, by) = match p.bundle()? {
+    let bundle = p.bundle()?;
+    let exists = bundle.is_some();
+    let (n, by) = match bundle {
         Some(b) => b.counts()?,
-        None if waiting.is_empty() => {
-            return Err(root(p).err().unwrap_or_else(|| Fail::rule("no bundle")));
-        }
         None => Default::default(),
     };
     let path = p.config.knowledge.as_ref().map(|k| &k.path);
-    let v = json!({"path": path, "concepts": n, "classes": by, "waiting": waiting});
+    // A status answers even when there is nothing: no bundle, or one on another branch.
+    let v =
+        json!({"path": path, "exists": exists, "concepts": n, "classes": by, "waiting": waiting});
     emit(&v, || {
-        let mut o = format!("{n} concepts");
+        let mut o = match (path, exists) {
+            (None, _) => {
+                "No knowledge bundle. Create or adopt one with asd knowledge init.".to_string()
+            }
+            (Some(d), false) => format!("{} is not here; lessons wait until it is", d.display()),
+            _ => format!("{n} concepts"),
+        };
         for (class, n) in &by {
             o += &format!("\n  {n:4} {}", line(class));
         }

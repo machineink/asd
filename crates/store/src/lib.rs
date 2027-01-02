@@ -53,8 +53,9 @@ pub enum StoreError {
     NotFound(String),
     #[error(transparent)]
     Illegal(#[from] Illegal),
-    #[error("{0}")]
-    Rule(String),
+    /// A rule was broken. The reason is stable, for programs; the message is for people.
+    #[error("{1}")]
+    Rule(&'static str, String),
     #[error("{0} needs a person")]
     PersonOnly(&'static str),
     #[error("{field} looks like it contains a secret ({format}); nothing was saved")]
@@ -70,7 +71,11 @@ pub enum StoreError {
 pub(crate) type Result<T> = std::result::Result<T, StoreError>;
 
 pub(crate) fn rule<T>(m: impl Into<String>) -> Result<T> {
-    Err(StoreError::Rule(m.into()))
+    Err(StoreError::Rule("validationError", m.into()))
+}
+/// A broken rule that a program may want to act on, with its own reason.
+pub(crate) fn rule_as<T>(reason: &'static str, m: impl Into<String>) -> Result<T> {
+    Err(StoreError::Rule(reason, m.into()))
 }
 
 /// Fields for a new item.
@@ -277,7 +282,10 @@ pub(crate) fn apply(
         && let Some(p) = &i.parent
         && get(db, p)?.state.is_done()
     {
-        return rule(format!("{p} is already done; reopen it first"));
+        return rule_as(
+            "parentDone",
+            format!("{p} is already done; reopen it first"),
+        );
     }
     i.updated_at = now;
     i.closed_at = i.state.is_done().then_some(now);
@@ -343,7 +351,10 @@ pub(crate) fn insert_block(
     actor: &str,
 ) -> Result<()> {
     if graph::would_cycle(&block_edges(db)?, blocked, blocker) {
-        return rule(format!("{blocker} already waits for {blocked}"));
+        return rule_as(
+            "wouldCycle",
+            format!("{blocker} already waits for {blocked}"),
+        );
     }
     db.query(
         "INSERT OR IGNORE INTO dep(from_id, to_id, type) VALUES(?,?,'blocks')",

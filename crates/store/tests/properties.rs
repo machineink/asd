@@ -38,7 +38,7 @@ fn allowed<T>(r: Result<T, StoreError>) -> Option<T> {
     match r {
         Ok(v) => Some(v),
         Err(
-            StoreError::Rule(_)
+            StoreError::Rule(..)
             | StoreError::Illegal(_)
             | StoreError::ClaimLost(_)
             | StoreError::PersonOnly(_),

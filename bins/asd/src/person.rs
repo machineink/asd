@@ -84,10 +84,13 @@ pub fn approve(p: &Project, id: &str) -> Out {
     require(&p.actor, "approving a plan")?;
     let tree = p.store.subtree(id)?;
     if tree[0].kind.claimable() {
-        return Err(Fail::rule(format!(
-            "{id} is a {}; approve its goal or mission",
-            tree[0].kind.as_str()
-        )));
+        return Err(Fail::rule_as(
+            "wrongKind",
+            format!(
+                "{id} is a {}; approve its goal or mission",
+                tree[0].kind.as_str()
+            ),
+        ));
     }
     let (mut hashes, mut drafts) = (vec![], 0);
     eprintln!("You are about to open this plan:\n");
@@ -245,9 +248,10 @@ pub fn pass(p: &Project, goal: &str, check: &str) -> Out {
         .find(|d| d.id == check)
         .ok_or_else(|| StoreError::NotFound(format!("check {check}")))?;
     let CheckSpec::Manual(m) = &d.spec else {
-        return Err(Fail::rule(format!(
-            "{check} is a command; use asd check run"
-        )));
+        return Err(Fail::rule_as(
+            "wrongKind",
+            format!("{check} is a command; use asd check run"),
+        ));
     };
     confirm(
         &format!("{}\nConfirm this is true.", line(&m.manual)),

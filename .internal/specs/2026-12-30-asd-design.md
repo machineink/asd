@@ -280,6 +280,8 @@ Output is JSON when stdout is not a terminal or `--json` is set. Errors use akbâ
 | 5 | Conflict: claim lost, or sync needs a decision |
 | 6 | A check ran and failed |
 
+`reason` is stable and specific for what an agent acts on (`noProject`, `alreadyDone`, `openWork`, `checksNotMet`, `wouldCycle` and the rest listed by `asd guide errors`); `validationError` is kept for input that is not valid. `code` is the HTTP status for the same answer, the same on the command line and from `asd-server`.
+
 ### Order of ready work
 
 `ready` returns open tasks and bugs with no open blocker, no live claim and an approved parent. Bugs that are late or at risk under an SLA come first, by when they are due. Then come open bugs that a missed SLO is about. Then the order is priority, then age. JSON says why in `because`.

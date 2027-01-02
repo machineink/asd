@@ -42,7 +42,7 @@ fn only_a_clean_pass_on_this_commit_counts() {
     let refused = || {
         matches!(
             s.close_goal(&g, &now, 3, "agent:a"),
-            Err(StoreError::Rule(_))
+            Err(StoreError::Rule("checksNotMet" | "noRequiredCheck", _))
         )
     };
     assert!(state(&now) == CheckState::NotRun && refused());
@@ -82,7 +82,7 @@ fn a_new_check_sends_the_goal_back_for_approval() {
     // Approving what was on screen before the change must not trust the new command.
     assert!(matches!(
         s.approve_tree(&m, &shown, 3, "human:t"),
-        Err(StoreError::Rule(_))
+        Err(StoreError::Rule("checkChanged", _))
     ));
     assert_eq!(s.item(&g).unwrap().state, State::Draft);
     s.approve_tree(&m, &hashes(&s, &g), 3, "human:t").unwrap();
@@ -104,7 +104,7 @@ fn only_a_person_approves_and_accepts() {
         Err(StoreError::PersonOnly(_))
     ));
     assert!(
-        matches!(s.accept(&m, 3, "human:t"), Err(StoreError::Rule(_))),
+        matches!(s.accept(&m, 3, "human:t"), Err(StoreError::Rule(..))),
         "the goal is still open"
     );
     s.record_run(&record(&c, tree("c1", false), "passed"), 2, "agent:a")
@@ -224,7 +224,7 @@ fn a_goal_needs_a_check_before_approval() {
     s.create(&item(Kind::Goal, Some(&m), "g"), 1, "a").unwrap();
     assert!(matches!(
         s.approve_tree(&m, &[], 1, "human:t"),
-        Err(StoreError::Rule(_))
+        Err(StoreError::Rule("noRequiredCheck", _))
     ));
     assert_eq!(
         s.item(&m).unwrap().state,

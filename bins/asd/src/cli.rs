@@ -32,6 +32,12 @@ pub struct Cli {
     pub command: Option<Command>,
 }
 
+/// Priorities run from 0 (critical) to 4 (backlog). A wrong one is a usage error, found before
+/// anything is opened.
+fn priority() -> clap::builder::RangedI64ValueParser<i64> {
+    clap::value_parser!(i64).range(0..=4)
+}
+
 /// Fields shared by every `new` command.
 #[derive(Debug, Args)]
 pub struct NewArgs {
@@ -44,7 +50,7 @@ pub struct NewArgs {
     #[arg(long, default_value = "")]
     pub body: String,
     /// 0 (critical) to 4 (backlog).
-    #[arg(long, default_value_t = 2)]
+    #[arg(long, default_value_t = 2, value_parser = priority())]
     pub priority: i64,
     /// Owner.
     #[arg(long)]
@@ -377,7 +383,7 @@ pub enum Command {
         #[arg(long)]
         body: Option<String>,
         /// 0 (critical) to 4 (backlog).
-        #[arg(long)]
+        #[arg(long, value_parser = priority())]
         priority: Option<i64>,
         /// P0 to P4.
         #[arg(long)]

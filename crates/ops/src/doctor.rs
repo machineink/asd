@@ -93,8 +93,11 @@ fn repair(dir: &Path) -> Result<String, Fail> {
     if !work.is_file() || !sound(&work) {
         let export = dir.join("export/work.jsonl");
         let f = File::open(&export).map_err(|_| {
-            Fail::rule("work.db is damaged and there is no .asd/export/work.jsonl to restore")
-                .hint("if this project syncs, move work.db away and run asd init --remote URL")
+            Fail::rule_as(
+                "noExport",
+                "work.db is damaged and there is no .asd/export/work.jsonl to restore",
+            )
+            .hint("if this project syncs, move work.db away and run asd init --remote URL")
         })?;
         // Prove the export loads before touching the damaged file.
         let tmp = dir.join(format!("restore{}", std::process::id()));
@@ -147,7 +150,10 @@ pub fn doctor(start: &Path, fix: bool) -> Out {
     } else if healthy {
         open(&dir).map_err(Fail::from)
     } else {
-        Err(Fail::rule("a database file is damaged or missing"))
+        Err(Fail::rule_as(
+            "damaged",
+            "a database file is damaged or missing",
+        ))
     };
     let mut fixed = None;
     if let (Err(e), true) = (&store, fix)

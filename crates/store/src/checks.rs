@@ -1,6 +1,7 @@
 //! Check definitions, approvals and results, and the rule that decides when a goal is met.
 use crate::{
     Db, MAX_TEXT, Result, Store, StoreError, apply, event, get, guard, is_person, rand_id, rule,
+    rule_as,
 };
 use asd_check::{CheckSpec, MetricSpec};
 use asd_core::{
@@ -123,13 +124,16 @@ pub(crate) fn insert_check(
 ) -> Result<CheckDef> {
     let g = get(db, goal)?;
     if g.kind != Kind::Goal {
-        return rule(format!(
-            "only goals have checks, and {goal} is a {}",
-            g.kind.as_str()
-        ));
+        return rule_as(
+            "wrongKind",
+            format!(
+                "only goals have checks, and {goal} is a {}",
+                g.kind.as_str()
+            ),
+        );
     }
     if g.state.is_done() {
-        return rule(format!("{goal} is already done"));
+        return rule_as("alreadyDone", format!("{goal} is already done"));
     }
     match spec {
         CheckSpec::Command(c) if c.argv.first().is_none_or(|p| p.trim().is_empty()) => {
@@ -340,7 +344,10 @@ impl Store {
         self.work.tx(|db| {
             let g = get(db, goal)?;
             if g.kind != Kind::Goal {
-                return rule(format!("{goal} is a {}, not a goal", g.kind.as_str()));
+                return rule_as(
+                    "wrongKind",
+                    format!("{goal} is a {}, not a goal", g.kind.as_str()),
+                );
             }
             if g.state == State::Closed {
                 return Ok(g);
@@ -350,7 +357,7 @@ impl Store {
                 .filter(|(d, _)| d.required)
                 .collect();
             if required.is_empty() {
-                return rule(format!("{goal} has no required check"));
+                return rule_as("noRequiredCheck", format!("{goal} has no required check"));
             }
             let left: Vec<String> = required
                 .iter()
@@ -358,7 +365,10 @@ impl Store {
                 .map(|(d, s)| format!("{} is {}", d.id, json!(s).as_str().unwrap_or_default()))
                 .collect();
             if !left.is_empty() {
-                return rule(format!("checks are not met: {}", left.join(", ")));
+                return rule_as(
+                    "checksNotMet",
+                    format!("checks are not met: {}", left.join(", ")),
+                );
             }
             apply(
                 db,

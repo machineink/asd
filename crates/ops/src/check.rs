@@ -128,7 +128,7 @@ pub fn run(p: &Project, goal: &str, only: &[String], stop: &AtomicBool) -> Out {
     let defs = p.store.checks(goal)?;
     if defs.is_empty() {
         p.store.item(goal)?;
-        return Err(Fail::rule(format!("{goal} has no checks")));
+        return Err(Fail::rule_as("noChecks", format!("{goal} has no checks")));
     }
     if let Some(missing) = only.iter().find(|o| !defs.iter().any(|d| d.id == **o)) {
         return Err(StoreError::NotFound(format!("check {missing}")).into());

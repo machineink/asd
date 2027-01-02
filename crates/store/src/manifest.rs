@@ -4,7 +4,7 @@
 //! so applying the file again updates those items instead of creating them twice.
 use crate::{
     Db, Edit, Plan, PlanItem, Result, Store, StoreError, block_edges, checks, edit_in, get,
-    insert_block, is_person, rule, tree::create_in,
+    insert_block, is_person, rule, rule_as, tree::create_in,
 };
 use asd_check::CheckSpec;
 use asd_core::{
@@ -174,12 +174,15 @@ fn apply_in(
         }
         if let Some(i) = lookup(db, plan, &e.key)? {
             if i.kind != e.kind {
-                return rule(format!(
-                    "{:?} is a {} in asd and a {} in the plan; use a new key",
-                    e.key,
-                    i.kind.as_str(),
-                    e.kind.as_str()
-                ));
+                return rule_as(
+                    "wrongKind",
+                    format!(
+                        "{:?} is a {} in asd and a {} in the plan; use a new key",
+                        e.key,
+                        i.kind.as_str(),
+                        e.kind.as_str()
+                    ),
+                );
             }
             have.insert(&e.key, i);
         }
@@ -240,13 +243,16 @@ fn apply_in(
         if let Some(i) = old {
             let parent = e.parent.as_ref().map(id_of).transpose()?;
             if parent != i.parent {
-                return rule(format!(
-                    "{} ({:?}) is under {} in asd and {} in the plan; items cannot be moved",
-                    i.id,
-                    e.key,
-                    i.parent.as_deref().unwrap_or("nothing"),
-                    parent.as_deref().unwrap_or("nothing"),
-                ));
+                return rule_as(
+                    "cannotMove",
+                    format!(
+                        "{} ({:?}) is under {} in asd and {} in the plan; items cannot be moved",
+                        i.id,
+                        e.key,
+                        i.parent.as_deref().unwrap_or("nothing"),
+                        parent.as_deref().unwrap_or("nothing"),
+                    ),
+                );
             }
             let edit;
             (edit, what) = differs(i, &e.stated);

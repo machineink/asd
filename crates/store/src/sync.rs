@@ -3,7 +3,7 @@
 //! Two clones that edit one item both change its `updated_at`, so the engine reports a conflict
 //! even when the meaningful changes agree. `merge_item` settles those and leaves real ones.
 use crate::{
-    Db, Result, Store, StoreError, Val, all, event, problems, rule,
+    Db, Result, Store, StoreError, Val, all, event, problems, rule, rule_as,
     schema::{self, TABLES, Table},
 };
 use serde::{Deserialize, Serialize};
@@ -134,7 +134,7 @@ impl Store {
     /// content; an empty remote takes the project's.
     pub fn connect(dir: &Path, url: &str) -> Result<Store> {
         if !Db::CAN_SYNC {
-            return rule("sync needs the DoltLite build of asd");
+            return rule_as("needsDoltLite", "sync needs the DoltLite build of asd");
         }
         let s = Store::open(dir)?;
         if let Some(have) = s.remote()? {
@@ -197,7 +197,10 @@ impl Store {
     /// Fetch, merge and push. Stops without changing anything when a decision is needed.
     pub fn sync(&self, now: i64, actor: &str) -> Result<SyncReport> {
         if self.remote()?.is_none() {
-            return rule("no remote is set; run `asd sync --remote URL` once");
+            return rule_as(
+                "noRemote",
+                "no remote is set; run `asd sync --remote URL` once",
+            );
         }
         self.save_version("asd: sync")?;
         for _ in 0..5 {
@@ -232,7 +235,7 @@ impl Store {
                 Err(e) => return Err(e),
             }
         }
-        rule("the remote kept changing; try again")
+        rule_as("remoteBusy", "the remote kept changing; try again")
     }
     fn head(&self) -> Result<String> {
         self.work.query("SELECT dolt_hashof('main')", &[])?[0][0].text()
@@ -320,7 +323,7 @@ impl Store {
                 r => Some(r?),
             };
             let Some(base) = base else {
-                return rule("the remote holds a different project");
+                return rule_as("otherProject", "the remote holds a different project");
             };
             if base == theirs {
                 return Ok(());
@@ -364,10 +367,13 @@ impl Store {
         schema::check_known(db)?;
         let bad = problems(db)?;
         if !bad.is_empty() {
-            return rule(format!(
-                "merging would break the plan, so nothing was changed: {}",
-                bad.join("; ")
-            ));
+            return rule_as(
+                "wouldBreakPlan",
+                format!(
+                    "merging would break the plan, so nothing was changed: {}",
+                    bad.join("; ")
+                ),
+            );
         }
         Ok(())
     }
@@ -377,7 +383,10 @@ impl Store {
         for r in db.query("SELECT \"table\" FROM dolt_conflicts", &[])? {
             let name = r[0].text()?;
             let Some(t) = TABLES.iter().find(|t| t.name == name) else {
-                return rule(format!("cannot merge changes to {name}; upgrade asd"));
+                return rule_as(
+                    "newerData",
+                    format!("cannot merge changes to {name}; upgrade asd"),
+                );
             };
             for row in conflict_rows(db, t)? {
                 let (mut merged, fields) = merge_fields(t, &row);
