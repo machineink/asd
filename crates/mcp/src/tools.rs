@@ -244,9 +244,9 @@ fn tools() -> Vec<Tool> {
         ),
         write(
             "asd_claim",
-            "Claim a task or bug so that no other agent does it. Without an ID, takes the best ready one. `item` is null when nothing is ready. A claim expires, and every asd call you make extends it.",
+            "Claim a task or bug. No ID: the best ready one, or what you hold (`already`); null if none. Every asd call extends it.",
             object(
-                json!({"id": id(), "ttl": s("How long, such as 1h. Default: the project's")}),
+                json!({"id": id(), "ttl": s("How long, such as 1h. Default: the project's"), "another": flag("While holding other work")}),
                 &[],
             ),
             |p, a| match a.str("id") {
@@ -254,7 +254,7 @@ fn tools() -> Vec<Tool> {
                 Some(id) if p.store.token_for(id, &p.actor, project::now())?.is_some() => {
                     work::renew(p, id, None, a.str("ttl"))
                 }
-                id => work::claim(p, id, a.str("ttl")),
+                id => work::claim(p, id, a.str("ttl"), a.flag("another")),
             },
         ),
         write(

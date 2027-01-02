@@ -352,6 +352,18 @@ impl Store {
             if g.state == State::Closed {
                 return Ok(g);
             }
+            // Work under a closed goal could never be ready again, so it must be finished first.
+            let open: Vec<String> = crate::all(db)?
+                .into_iter()
+                .filter(|i| i.parent.as_deref() == Some(goal) && !i.state.is_done())
+                .map(|i| format!("{} ({})", i.id, i.state.as_str()))
+                .collect();
+            if !open.is_empty() {
+                return rule_as(
+                    "openWork",
+                    format!("{goal} still has unfinished work: {}", open.join(", ")),
+                );
+            }
             let required: Vec<_> = status(db, goal, tree)?
                 .into_iter()
                 .filter(|(d, _)| d.required)

@@ -247,9 +247,15 @@ fn servers_never_share_work() {
     let mut servers: Vec<_> = (0..3).map(|_| Client::start(d.path(), None, &[])).collect();
     let mut all = vec![];
     let mut actors = std::collections::HashSet::new();
-    for _ in 0..2 {
+    for round in 0..2 {
         for c in &mut servers {
-            let v = c.ok("asd_claim", json!({}));
+            // One at a time: asking again returns what it holds, until it asks for another.
+            if round == 1 {
+                let again = c.ok("asd_claim", json!({}));
+                assert_eq!(again["already"], true);
+                assert!(all.contains(&id(&again["item"])));
+            }
+            let v = c.ok("asd_claim", json!({"another": round == 1}));
             all.push(id(&v["item"]));
             actors.insert(v["actor"].as_str().unwrap().to_string());
         }

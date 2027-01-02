@@ -16,7 +16,7 @@ A command-line tool for coding agents to plan, claim, verify and close work, and
 |---|---|---|
 | Campaign | Why are we doing this? | A person accepts it |
 | Mission | What will we deliver? | A person accepts it, with every goal met or cancelled |
-| Goal | What must be true? | Every required check passes on the current commit |
+| Goal | What must be true? | Every required check passes on the current commit, and its tasks and bugs are finished |
 | Task | What does an agent do next? | Its claim holder closes it |
 | Bug | What is broken? | Its claim holder closes it with evidence |
 

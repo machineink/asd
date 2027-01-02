@@ -19,7 +19,9 @@ fn bundle() -> PathBuf {
 }
 /// Approved work titled `task`, in a project that has the bundle.
 fn knowing(task: &str) -> (tempfile::TempDir, String, String, String) {
-    let (d, m, g, _) = planned("true");
+    let (d, m, g, first) = planned("true");
+    // This task takes the planned one's place: a goal closes only when its work is finished.
+    ok(d.path(), &["cancel", &first, "--reason", "replaced"]);
     copy(&bundle(), &d.path().join("knowledge"));
     ok(d.path(), &["init"]);
     git(d.path(), &["add", "-A"]);
@@ -375,7 +377,7 @@ fn parallel_worktrees_merge() {
         &["worktree", "add", "-q", wt.to_str().unwrap(), "side"],
     );
     let u = id(&ok(d.path(), &["task", "new", "Other", "--parent", &g]));
-    ok(&wt, &["claim", &u]);
+    ok(&wt, &["claim", &u, "--another"]);
     ok(d.path(), &["close", &t, "--learned", LESSON]);
     ok(
         &wt,

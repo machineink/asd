@@ -271,7 +271,9 @@ fn run(cli: Cli) -> Out {
             }
         }
         Command::Ready { limit } => view::ready(&p, limit),
-        Command::Claim { id, ttl } => work::claim(&p, id.as_deref(), ttl.as_deref()),
+        Command::Claim { id, ttl, another } => {
+            work::claim(&p, id.as_deref(), ttl.as_deref(), another)
+        }
         Command::Renew { id, ttl, token } => work::renew(&p, &id, token.value, ttl.as_deref()),
         Command::Release {
             id, force: true, ..

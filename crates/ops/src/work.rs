@@ -36,9 +36,41 @@ pub fn done(p: &Project, i: &Item, verb: &str) -> Out {
     emit(&item_json(i), || format!("{verb} {}", i.id))
 }
 
-pub fn claim(p: &Project, id: Option<&str>, ttl_arg: Option<&str>) -> Out {
+/// Claim work. An actor works on one item at a time: asking again returns what it holds, and
+/// another item needs `another`. The shared fallback name is left out, because two agents
+/// without names would then be sent to the same work.
+pub fn claim(p: &Project, id: Option<&str>, ttl_arg: Option<&str>, another: bool) -> Out {
     let ms = ttl(p, ttl_arg)?;
     let t = now();
+    let held = if another || p.actor == "agent:unknown" {
+        None
+    } else {
+        p.store.leases(t)?.into_iter().find(|c| c.actor == p.actor)
+    };
+    if let Some(c) = held {
+        if id.is_some_and(|id| id != c.item) {
+            return Err(Fail::new(
+                crate::exit::CONFLICT,
+                "alreadyHolding",
+                format!("you already hold {}", c.item),
+            )
+            .hint(format!(
+                "finish or release {} first, or claim this one too with --another",
+                c.item
+            )));
+        }
+        let i = p.store.item(&c.item)?;
+        let v = json!({"item": item_json(&i), "token": c.token, "actor": c.actor, "expires_at": time::format(c.expires_at), "already": true});
+        return emit(&v, || {
+            format!(
+                "{} {}\nYou already hold it, until {}. Token {}",
+                i.id,
+                line(&i.title),
+                time::format(c.expires_at),
+                c.token
+            )
+        });
+    }
     if let Some(id) = id {
         let i = p.store.item(id)?;
         if !i.kind.claimable() {
@@ -167,6 +199,11 @@ pub fn close(
     given: Option<String>,
     learned: Option<&str>,
 ) -> Out {
+    // Closing again what you closed answers as the first time did, so a retry is safe.
+    let i = p.store.item(id)?;
+    if i.state == asd_core::state::State::Closed && closed_by(p, id)?.as_deref() == Some(&p.actor) {
+        return emit(&item_json(&i), || format!("{id} was already closed"));
+    }
     match learned {
         Some(text) => learn::close(p, id, text, || finish(p, id, evidence, given)),
         None => done(p, &finish(p, id, evidence, given)?, "Closed"),
@@ -221,6 +258,12 @@ fn finish(
     };
     Ok(p.store
         .finish(id, &t, Action::Close, now(), &p.actor, &data)?)
+}
+
+/// Who closed an item last, if it is closed.
+fn closed_by(p: &Project, id: &str) -> Result<Option<String>, Fail> {
+    let h = p.store.history(id, 200)?;
+    Ok(h.into_iter().find(|e| e.kind == "close").map(|e| e.actor))
 }
 
 pub fn claims(p: &Project) -> Result<Vec<Value>, Fail> {

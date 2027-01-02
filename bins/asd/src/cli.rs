@@ -455,6 +455,10 @@ pub enum Command {
         /// How long the claim lasts, such as 15m.
         #[arg(long)]
         ttl: Option<String>,
+        /// Claim it even though you already hold other work. Without this, asking again returns
+        /// what you hold.
+        #[arg(long)]
+        another: bool,
     },
     /// Extend a claim.
     Renew {

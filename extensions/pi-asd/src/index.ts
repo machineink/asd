@@ -25,6 +25,11 @@ const USAGE_MS = 60_000;
 /** Longest a goal's checks may take before pi stops waiting. asd has its own limit for each. */
 const CHECKS_MS = 60 * 60_000;
 
+/** Renew a claim for as long as it was taken: the project's default could cut a longer one short. */
+export function renewal(item: string, ttlMs: number): string[] {
+  return ["renew", item, `--ttl=${Math.max(60, Math.round(ttlMs / 1000))}s`];
+}
+
 /** Work this session holds, as last seen. */
 interface Held {
   item: string;
@@ -227,7 +232,7 @@ export function createExtension(deps: Deps = {}) {
         if (Date.now() - x.recorded >= USAGE_MS || (before && before !== x.held?.item)) await record(x);
         const h = x.held;
         if (h && h.expires - Date.now() < h.ttl / 2) {
-          const v = await x.asd.json(["renew", h.item]);
+          const v = await x.asd.json(renewal(h.item, h.ttl));
           h.expires = Date.parse(v.expires_at);
         }
         footer(x, ctx);

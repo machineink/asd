@@ -47,12 +47,17 @@ Extend it with `asd renew ID` before it runs out. After it expires, anyone may t
 claim by your actor name, so you only pass `--token` when two agents share a name. Do not share
 names: set ASD_ACTOR to something no other agent uses, such as agent:pi-1.
 
+Work on one item at a time. Asking `asd claim` again returns what you hold, with `already`, and
+claiming another item while you hold one is exit 5 with alreadyHolding: finish or release it first,
+or pass `--another` when you really mean to hold both.
+
 Exit 5 with claimLost means the claim is not yours: it expired, was never taken, or belongs to
 someone else. Do not work on. Look at `asd show ID`, then claim it again or take other work.
 Exit 5 with notReady means the item is claimed, blocked, finished, or its plan is still a draft.
 When nothing is ready, `asd claim` succeeds and `item` is null.
 
-`asd wait` and `asd close` end the claim. A waiting item needs `asd resume`, then a new claim.
+`asd wait` and `asd close` end the claim. Closing again what you closed answers as the first time,
+so a retry after a lost answer is safe. A waiting item needs `asd resume`, then a new claim.
 Claims hold on one machine. Two machines can both claim an item until they sync.
 ",
     ),
@@ -162,7 +167,8 @@ Reasons to act on (exit 1 unless shown):
   wrongKind        the command is for another kind of item: see the message
   alreadyDone      it is closed or cancelled already
   parentDone       what it sits under is finished: reopen that first
-  openWork         something under it is not finished yet
+  openWork         something under it is not finished yet: close or cancel it first
+  alreadyHolding   (exit 5) you hold other work: finish or release it, or `--another`
   nothingFinished  nothing under it was finished, so it cannot be accepted
   noChecks, noRequiredCheck, checksNotMet, checkChanged   about a goal's checks: `asd guide checks`
   checkNotApproved a person must run `asd approve` on this machine
@@ -389,7 +395,7 @@ const COMMANDS: &[Entry] = &[
     (
         "claim",
         "claims",
-        "Without an ID, takes the best ready item. `item` is null when nothing is ready.",
+        "Without an ID, takes the best ready item, or returns the one you hold. `item` is null when nothing is ready.",
         &["asd claim", "asd claim t-4mw0c --ttl 1h"],
     ),
     ("renew", "claims", "", &["asd renew t-4mw0c --ttl 1h"]),

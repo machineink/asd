@@ -81,6 +81,54 @@ fn claims_belong_to_their_holder() {
     );
 }
 #[test]
+fn an_agent_holds_one_item_at_a_time() {
+    let (d, _, g, t) = planned("true");
+    let u = id(&ok(d.path(), &["task", "new", "Second", "--parent", &g]));
+    let a = |args: &[&str]| json(&run_as(d.path(), "agent:a", args));
+    let first = a(&["claim"]);
+    assert_eq!(first["item"]["id"], t.as_str());
+    // Asking again returns what it holds, with its token, and takes nothing else.
+    let again = a(&["claim"]);
+    assert_eq!(
+        (
+            again["item"]["id"].clone(),
+            again["already"].clone(),
+            again["token"].clone()
+        ),
+        (
+            first["item"]["id"].clone(),
+            serde_json::json!(true),
+            first["token"].clone()
+        )
+    );
+    let o = run_as(d.path(), "agent:a", &["claim", &u]);
+    assert_eq!(
+        (o.status.code(), json(&o)["error"]["reason"].clone()),
+        (Some(5), serde_json::json!("alreadyHolding"))
+    );
+    assert_eq!(ok(d.path(), &["show", &u])["state"], "open");
+    let both = a(&["claim", &u, "--another"]);
+    assert_eq!(both["item"]["id"], u.as_str());
+    // Without a name, agents are not told they hold each other's work.
+    let (d, _, g, _) = planned("true");
+    ok(d.path(), &["task", "new", "Second", "--parent", &g]);
+    let n = |args: &[&str]| json(&run_as(d.path(), "agent:unknown", args));
+    assert_ne!(n(&["claim"])["item"]["id"], n(&["claim"])["item"]["id"]);
+}
+#[test]
+fn closing_again_is_safe_and_says_whose_it_was() {
+    let (d, _, _, t) = planned("true");
+    ok(d.path(), &["claim", &t]);
+    let first = ok(d.path(), &["close", &t, "--evidence", "done"]);
+    // A retry after a lost answer, without the token, answers as the first time did.
+    assert_eq!(ok(d.path(), &["close", &t, "--evidence", "done"]), first);
+    let o = run_as(d.path(), "agent:other", &["close", &t]);
+    assert_eq!(
+        (o.status.code(), json(&o)["error"]["reason"].clone()),
+        (Some(1), serde_json::json!("alreadyDone"))
+    );
+}
+#[test]
 fn nameless_agents_must_use_the_token() {
     let (d, _, _, t) = planned("true");
     let v = json(&run_as(d.path(), "agent:unknown", &["claim"]));

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { atLeast, type Exec, lookAtTree, readChecks } from "../src/asd.ts";
 import { DEFAULTS, loadSettings } from "../src/config.ts";
+import { renewal } from "../src/index.ts";
 
 const dirs = (user: unknown, project: unknown) => {
   const root = mkdtempSync(join(tmpdir(), "pi-asd-"));
@@ -26,6 +27,10 @@ test("mistakes in a file fall back to the defaults", () => {
   assert.deepEqual(loadSettings(cwd, {}, home), DEFAULTS);
   assert.equal(loadSettings(cwd, { PI_ASD_MAX_CONTINUES: "0", PI_ASD_INJECT: "off" }, home).maxContinues, 0);
   assert.equal(loadSettings(cwd, { PI_ASD_INJECT: "off" }, home).inject, false);
+});
+test("a claim is renewed for as long as it was taken", () => {
+  assert.deepEqual(renewal("t-1", 2 * 3600_000), ["renew", "t-1", "--ttl=7200s"]);
+  assert.deepEqual(renewal("t-1", 1000), ["renew", "t-1", "--ttl=60s"]);
 });
 test("versions compare as numbers", () => {
   assert.ok(atLeast("0.10.0", "0.2.0") && atLeast("0.2.0", "0.2.0") && atLeast("1.0.0-rc.1", "0.2.0"));
