@@ -170,7 +170,7 @@ asd("wait", ids["copy"], "--token", token, "--reason", "Which tone: formal, or a
 asd("claim", ids["guide"], "--ttl", "1s", actor="agent:gone")
 
 # The second mission is done and accepted, and then a bug is found in it.
-work(ids["write"])
+work(ids["write"], actor="agent:exporter")  # agent:builder holds flow, and works on one at a time
 asd("check", "run", ids["csv"])
 asd("close", ids["csv"])
 person("accept", ids["export"], answer=ids["export"])
