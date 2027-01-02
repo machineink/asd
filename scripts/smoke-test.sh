@@ -19,7 +19,7 @@ expect() { # expect CODE command...
 
 git init -q -b main
 "$asd" version
-expect 2 "$asd" ready
+expect 1 "$asd" ready   # no project: noProject, exit 1
 "$asd" init > /dev/null
 cat > plan.toml <<'T'
 asd = 1
