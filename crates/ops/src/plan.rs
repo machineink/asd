@@ -234,6 +234,11 @@ pub fn template(file: Option<&Path>, format: Format) -> Out {
 /// Apply a manifest, or with `preview` show what applying it would do.
 pub fn apply(p: &Project, m: &Manifest, preview: bool) -> Out {
     let entries = m.entries()?;
+    let specs: Vec<CheckSpec> = entries
+        .iter()
+        .flat_map(|e| e.checks.iter().map(|c| c.0.clone()))
+        .collect();
+    let unknown = crate::check::unknown_levels(p, &specs)?;
     let r = p
         .store
         .apply_manifest(&m.plan, &entries, preview, now(), &p.actor)?;
@@ -266,7 +271,7 @@ pub fn apply(p: &Project, m: &Manifest, preview: bool) -> Out {
         .collect();
     let v = json!({
         "plan": m.plan, "preview": preview, "items": r.items, "left_alone": r.left_alone,
-        "goals_without_checks": unprovable, "approve": approve,
+        "goals_without_checks": unprovable, "unknown_levels": unknown, "approve": approve,
     });
     emit(&v, || {
         let mut o = String::new();
@@ -322,6 +327,11 @@ pub fn apply(p: &Project, m: &Manifest, preview: bool) -> Out {
         }
         for k in &unprovable {
             o += &format!("\nGoal {k} has no required check, so it cannot be approved yet.");
+        }
+        for u in &unknown {
+            o += &format!(
+                "\nThere is no SLO {u} yet: its goals cannot be met until a person sets it."
+            );
         }
         if preview {
             o += "\nNothing was saved. Run asd plan apply to do it.";

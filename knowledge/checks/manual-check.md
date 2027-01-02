@@ -38,7 +38,8 @@ x-okf-class: asd:ManualCheck
 # Rules
 
 `asd check pass` is person only (a `human:` actor at a terminal). The result is recorded as a
-check run like any other and is judged against the current commit. [^s1][^s2]
+check run like any other. Unlike a command, it does not go stale with a new commit: a person's
+answer holds until the question changes, which gives the check a new hash. [^s1][^s2]
 
 [^s1]: https://github.com/machineink/asd/blob/main/crates/check/src/lib.rs
 [^s2]: https://github.com/machineink/asd/blob/main/crates/ops/src/check.rs

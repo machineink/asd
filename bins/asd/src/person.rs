@@ -92,6 +92,26 @@ pub fn approve(p: &Project, id: &str) -> Out {
             ),
         ));
     }
+    // Refuse what cannot be approved before asking, so a person's answer is never wasted.
+    let mut unprovable = vec![];
+    for i in &tree {
+        if i.kind == asd_core::model::Kind::Goal
+            && !i.state.is_done()
+            && !p.store.checks(&i.id)?.iter().any(|c| c.required)
+        {
+            unprovable.push(i.id.clone());
+        }
+    }
+    if !unprovable.is_empty() {
+        return Err(Fail::rule_as(
+            "noRequiredCheck",
+            format!(
+                "{} cannot be approved: no required check proves it",
+                unprovable.join(", ")
+            ),
+        )
+        .hint("add one with asd check add GOAL --command ..., or cancel the goal"));
+    }
     let (mut hashes, mut drafts) = (vec![], 0);
     eprintln!("You are about to open this plan:\n");
     let mut depths: HashMap<&str, usize> = HashMap::new();
@@ -122,7 +142,13 @@ pub fn approve(p: &Project, id: &str) -> Out {
                 CheckSpec::Manual(_) => "",
                 CheckSpec::Knowledge(_) | CheckSpec::Metric(_) => "checks that ",
             };
-            eprintln!("{pad}    {verb}{}{new}", line(&c.spec.describe()));
+            let unset = match &c.spec {
+                CheckSpec::Metric(m) if !asd_ops::levels::all(p)?.slos.contains_key(&m.metric) => {
+                    "  <- no SLO with this ID is set yet"
+                }
+                _ => "",
+            };
+            eprintln!("{pad}    {verb}{}{new}{unset}", line(&c.spec.describe()));
             hashes.push(c.hash);
         }
     }

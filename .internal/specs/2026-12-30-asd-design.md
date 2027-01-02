@@ -319,7 +319,8 @@ no
 
 ### Rules
 
-- A result counts only for the commit it ran on. A new commit makes it stale. A run on uncommitted changes is recorded as preliminary: it guides the agent but cannot close the goal.
+- A result counts only for the commit it ran on. A new commit makes it stale. A run on uncommitted changes is recorded as preliminary: it guides the agent but cannot close the goal. A person's answer to a manual check is the exception: re-running cannot reproduce it, so it holds until the question changes.
+- `approve` refuses a plan with a goal that has no required check before it asks for confirmation. A metric check may name an SLO not set yet; every step says so until a person sets it.
 - Commands are stored as an argument list and run without a shell. They have a 10-minute default limit.
 - A check arriving through sync or an agent cannot run until a person approves its content hash on that machine. Any edit removes the approval.
 - An agent may propose changes to an approved goal’s checks. The goal returns to `draft` until a person approves them.

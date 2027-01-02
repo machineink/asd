@@ -69,7 +69,8 @@ Run them with `asd check run GOAL`. Exit 0: every command check passed. Exit 6: 
 its output is in the result. Checks run in the order written, in the current worktree, never
 through a shell.
 
-A result counts only for the current commit, with nothing uncommitted. States:
+A result counts only for the current commit, with nothing uncommitted, except a person's answer to
+a manual check: it holds until the question changes. States:
   passed        counts
   failed        fix the cause, not the check
   stale         passed on another commit: run it again
@@ -78,8 +79,11 @@ A result counts only for the current commit, with nothing uncommitted. States:
 
 A check is a command, a question for a person, or a knowledge bundle that must have no errors.
 
-`asd close GOAL` succeeds only when every required check is passed. Otherwise it exits 1 and names
-the ones that are not.
+`asd close GOAL` succeeds only when every required check is passed and every task and bug under it
+is finished. Otherwise it exits 1 (checksNotMet or openWork) and names what is not.
+
+A metric check may name an SLO that a person has not set yet. `check add`, `plan diff` and
+`approve` say so, and the goal cannot be met until it is set.
 
 A person approves each command before it can run on a machine, with `asd approve`. Adding a check
 to an open goal sends the goal back to draft. Nothing removes a check. If one is wrong, say so with

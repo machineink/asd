@@ -39,15 +39,41 @@ pub fn add(p: &Project, goal: &str, what: What, optional: bool) -> Out {
         What::Knowledge(path) => knowledge_check(&path)?,
         What::Metric(metric) => CheckSpec::Metric(MetricSpec { metric }),
     };
+    let unknown = unknown_levels(p, std::slice::from_ref(&spec))?;
     let c = p.store.add_check(goal, &spec, !optional, now(), &p.actor)?;
     p.tidy();
-    let v = check_json(&c, CheckState::NotRun, p.store.is_approved(&c.hash)?);
+    let mut v = check_json(&c, CheckState::NotRun, p.store.is_approved(&c.hash)?);
+    v["unknown_levels"] = json!(unknown);
     emit(&v, || {
-        format!(
+        let mut o = format!(
             "Added {} to {goal}. A person approves the goal before work continues.",
             c.id
-        )
+        );
+        for u in &unknown {
+            o += &format!(
+                "\nThere is no SLO {u} yet: the goal cannot be met until a person sets it."
+            );
+        }
+        o
     })
+}
+
+/// SLOs that metric checks name and that are not set. Planning may name one before a person
+/// sets it, but until then the goal cannot be met, so every step says so.
+pub fn unknown_levels(p: &Project, specs: &[CheckSpec]) -> Result<Vec<String>, Fail> {
+    if !specs.iter().any(|s| matches!(s, CheckSpec::Metric(_))) {
+        return Ok(vec![]);
+    }
+    let l = crate::levels::all(p)?;
+    let mut out: Vec<String> = specs
+        .iter()
+        .filter_map(|s| match s {
+            CheckSpec::Metric(m) if !l.slos.contains_key(&m.metric) => Some(m.metric.clone()),
+            _ => None,
+        })
+        .collect();
+    out.dedup();
+    Ok(out)
 }
 
 /// Check a bundle now. A bundle that cannot be read has not passed.

@@ -29,6 +29,14 @@ Changes to asd, newest first. Breaking changes say what to change.
   they were left under a closed goal where they could never be ready again.
 - **Closing again is safe.** Closing what you closed yourself returns the first result, with or
   without the token. Closing work someone else finished is `alreadyDone`.
+- **A person's answer to a manual check holds across commits.** It used to go stale on every
+  commit, so the person had to answer again after any change. It now holds until the question
+  changes (which changes the check's hash).
+- **`asd approve` refuses before asking** when a goal in the plan has no required check
+  (`noRequiredCheck`), instead of after the person typed the confirmation.
+- **A metric check on an SLO that is not set is reported:** `unknown_levels` in `asd check add` and
+  `asd plan diff`/`apply`, and a mark on the approval screen. It stays allowed, because an agent may
+  plan one before a person sets it.
 - **`asd knowledge status` answers without a bundle:** exit 0 with `"path": null` and
   `"exists": false`, or the configured path with `"exists": false` when the bundle is not in this
   checkout. Learning without a bundle is still refused, with exit 1 instead of 4.
