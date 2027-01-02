@@ -3,7 +3,7 @@
 //! Two clones that edit one item both change its `updated_at`, so the engine reports a conflict
 //! even when the meaningful changes agree. `merge_item` settles those and leaves real ones.
 use crate::{
-    Db, Result, Store, StoreError, Val, all, event, problems, rule, rule_as,
+    Db, Result, Store, StoreError, Val, all, event, problems, rule_as,
     schema::{self, TABLES, Table},
 };
 use serde::{Deserialize, Serialize};
@@ -129,6 +129,28 @@ fn follow_state(t: &Table, r: &Row, out: &mut [Val]) {
     }
 }
 
+/// A `file://` remote is one file that the first push creates, with a lock file beside it. A
+/// folder can never be one, and the engine's own error says only that it cannot open it.
+fn check_url(url: &str) -> Result<()> {
+    let Some(path) = url.strip_prefix("file://") else {
+        return Ok(());
+    };
+    let p = Path::new(path);
+    if p.is_dir() {
+        return rule_as(
+            "badRemote",
+            format!("{path} is a folder; a file:// remote is one file, such as {path}/work.asd"),
+        );
+    }
+    match p.parent() {
+        Some(d) if !d.as_os_str().is_empty() && !d.is_dir() => rule_as(
+            "badRemote",
+            format!("{} does not exist; create it first", d.display()),
+        ),
+        _ => Ok(()),
+    }
+}
+
 impl Store {
     /// Open the project in `dir`, joined to a remote. An empty project takes the remote's
     /// content; an empty remote takes the project's.
@@ -136,13 +158,16 @@ impl Store {
         if !Db::CAN_SYNC {
             return rule_as("needsDoltLite", "sync needs the DoltLite build of asd");
         }
+        check_url(url)?;
         let s = Store::open(dir)?;
         if let Some(have) = s.remote()? {
-            return if have == url {
-                Ok(s)
-            } else {
-                rule(format!("this project already syncs with {have}"))
-            };
+            if have == url {
+                return Ok(s);
+            }
+            // A new address for the same work. One that holds another project is refused by
+            // the first fetch.
+            s.set_remote(Some(url))?;
+            return Ok(s);
         }
         if all(&s.work)?.is_empty() {
             // A folder of its own, because the engine makes lock files beside the database.
@@ -182,6 +207,26 @@ impl Store {
                 .map(drop)
         })?;
         Ok(s)
+    }
+    /// Set or forget the remote's address. Only the address changes; nothing is fetched.
+    pub fn set_remote(&self, url: Option<&str>) -> Result<()> {
+        if let Some(u) = url {
+            check_url(u)?;
+        }
+        let had = self.remote()?.is_some();
+        self.work.exclusive(|| {
+            if had {
+                self.work
+                    .query("SELECT dolt_remote('remove', ?)", &[REMOTE.into()])?;
+            }
+            if let Some(u) = url {
+                self.work.query(
+                    "SELECT dolt_remote('add', ?, ?)",
+                    &[REMOTE.into(), u.into()],
+                )?;
+            }
+            Ok(())
+        })
     }
     /// The remote's address.
     pub fn remote(&self) -> Result<Option<String>> {

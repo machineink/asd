@@ -259,14 +259,21 @@ If a bug cannot make its deadline, say so early with `asd note`, and tell a pers
         "Syncing with other clones, and settling conflicts",
         "\
 `asd sync --remote URL` once, then `asd sync`. It fetches, merges and pushes. Claims, tokens and
-approvals never leave the machine.
+approvals never leave the machine. A file:// remote is one file, such as file:///srv/asd/shop.asd,
+made by the first push; its folder must exist. A remote that does not work is not kept, and
+`--remote` with another URL replaces it.
 
 Changes to different fields merge. If both sides changed the same field, sync exits 5 with
 syncConflict, and nothing is changed or pushed. `asd conflict list` shows both versions.
 Choose with `asd conflict resolve ID --ours` or `asd conflict resolve ID --theirs`, then sync again.
 If you cannot tell which is right, ask a person.
 
-Worktrees of one clone already share their work, so they need no sync.
+If a sync exits 1 with wouldBreakPlan because two items would wait for each other, remove one of
+the links with `asd dep remove A --blocks B`, then sync again.
+
+Worktrees of one clone already share their work, so they need no sync. To move work to a new
+project, or between the DoltLite and SQLite builds: `asd export --out F`, then
+`asd import jsonl F` there.
 ",
     ),
 ];
@@ -356,6 +363,12 @@ const COMMANDS: &[Entry] = &[
         "work",
         "A link that would make a cycle is refused.",
         &["asd dep add t-4mw0c --blocks t-9fx3a"],
+    ),
+    (
+        "dep remove",
+        "sharing",
+        "Removes a link added by mistake. If a sync says two items wait for each other, remove one of the links, then sync again.",
+        &["asd dep remove t-4mw0c --blocks t-9fx3a"],
     ),
     (
         "edit",
@@ -566,6 +579,12 @@ const COMMANDS: &[Entry] = &[
         &["asd import beads issues.jsonl"],
     ),
     (
+        "import jsonl",
+        "sharing",
+        "Only into a project with no work yet. Claims and check approvals are not in an export: a person approves the plans here again.",
+        &["asd import jsonl work.jsonl", "asd import jsonl -"],
+    ),
+    (
         "query",
         "learning",
         "Work uses the asd: ontology: asd:Goal, asd:hasParent, asd:inState, asd:learnedFrom. It cannot change anything.",
@@ -577,7 +596,7 @@ const COMMANDS: &[Entry] = &[
     (
         "export",
         "",
-        "",
+        "--out replaces the file, so a regular export keeps it current. It is written beside it and renamed, so a failure leaves the old one. `asd import jsonl` restores one.",
         &[
             "asd export --out .asd/export/work.jsonl",
             "asd export --format beads",

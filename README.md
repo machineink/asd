@@ -252,7 +252,7 @@ The first sentence answers one question: is delivery on target, and if not, wher
 | `asd show\|list\|status\|prime\|ready` | Read |
 | `asd claim\|renew\|release` | Hold work |
 | `asd note\|edit\|wait\|resume\|cancel\|reopen\|close` | Move work along |
-| `asd dep add A --blocks B` | Order work |
+| `asd dep add\|remove A --blocks B` | Order work, or undo an order |
 | `asd check add\|run\|pass\|list` | Goal checks. `pass` is person only |
 | `asd learn`, `asd knowledge init\|status`, `asd query` | Keep and ask about what is known |
 | `asd metrics show\|push`, `asd usage` | Delivery metrics, and the tokens behind them |
@@ -260,13 +260,13 @@ The first sentence answers one question: is delivery on target, and if not, wher
 | `asd levels new\|apply\|remove` | Write, set or drop service levels. The last two are person only |
 | `asd setup HARNESS`, `asd mcp` | Connect a coding agent |
 | `asd sync`, `asd conflict list\|resolve` | Share work between clones |
-| `asd import beads FILE`, `asd export` | JSONL in and out, and RDF out |
+| `asd import beads\|jsonl FILE`, `asd export` | JSONL in and out, and RDF out; `import jsonl` restores a complete export |
 | `asd doctor [--fix]` | Find and repair problems |
 
 ## Sharing work
 
 ```bash
-asd sync --remote https://example.com/asd/shop   # once; file:// also works
+asd sync --remote https://example.com/asd/shop   # once; file:///path/shop.asd also works
 asd sync                                         # fetch, merge, push
 ```
 

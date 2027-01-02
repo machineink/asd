@@ -220,6 +220,14 @@ fn run(cli: Cli) -> Out {
                 plan::export(&p, &id, out.as_deref(), f)
             }
         },
+        Command::Dep(DepCmd::Remove { blocker, blocks }) => {
+            p.store.remove_block(&blocker, &blocks, now(), &p.actor)?;
+            p.tidy();
+            emit(
+                &json!({"blocker": blocker, "blocks": blocks, "removed": true}),
+                || format!("{blocks} no longer waits for {blocker}"),
+            )
+        }
         Command::Dep(DepCmd::Add { blocker, blocks }) => {
             p.store.add_block(&blocker, &blocks, now(), &p.actor)?;
             p.tidy();
@@ -392,6 +400,14 @@ fn run(cli: Cli) -> Out {
         Command::Sync { remote } => share::sync(p, remote.as_deref()),
         Command::Conflict(ConflictCmd::List) => share::conflicts(&p),
         Command::Conflict(ConflictCmd::Resolve { id, ours, .. }) => share::resolve(&p, &id, ours),
+        Command::Import(ImportCmd::Jsonl { file }) if file == Path::new("-") => {
+            share::import_jsonl(&p, std::io::stdin().lock())
+        }
+        Command::Import(ImportCmd::Jsonl { file }) => {
+            let f = std::fs::File::open(&file)
+                .map_err(|e| Fail::io(format!("{}: {e}", file.display())))?;
+            share::import_jsonl(&p, std::io::BufReader::new(f))
+        }
         Command::Import(ImportCmd::Beads { file }) if file == Path::new("-") => {
             share::import_beads(&p, std::io::stdin().lock())
         }

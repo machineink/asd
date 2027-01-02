@@ -482,6 +482,34 @@ impl Store {
             insert_block(db, blocker, blocked, now, actor)
         })
     }
+    /// Stop `blocked` waiting for `blocker`. Logged, and shared by sync like any change.
+    pub fn remove_block(&self, blocker: &str, blocked: &str, now: i64, actor: &str) -> Result<()> {
+        self.work.tx(|db| {
+            get(db, blocker)?;
+            get(db, blocked)?;
+            let there = db.query(
+                "SELECT 1 FROM dep WHERE from_id = ? AND to_id = ? AND type = 'blocks'",
+                &[blocker.into(), blocked.into()],
+            )?;
+            if there.is_empty() {
+                return Err(StoreError::NotFound(format!(
+                    "{blocked} waiting for {blocker}"
+                )));
+            }
+            db.query(
+                "DELETE FROM dep WHERE from_id = ? AND to_id = ? AND type = 'blocks'",
+                &[blocker.into(), blocked.into()],
+            )?;
+            event(
+                db,
+                blocked,
+                now,
+                actor,
+                "unblocked",
+                &json!({"blocker": blocker}),
+            )
+        })
+    }
     /// Add a note to an item's log.
     pub fn note(&self, id: &str, text: &str, now: i64, actor: &str) -> Result<()> {
         if text.trim().is_empty() {
@@ -773,7 +801,13 @@ pub(crate) fn problems(db: &Db) -> Result<Vec<String>> {
         }
         // Can the blocker reach the item that waits for it?
         if graph::would_cycle(&edges, blocked, blocker) {
-            out.push(format!("{blocked} and {blocker} wait for each other"));
+            // The same pair is found from both ends; name it once.
+            let (a, b) = if blocked < blocker {
+                (blocked, blocker)
+            } else {
+                (blocker, blocked)
+            };
+            out.push(format!("{a} and {b} wait for each other"));
         }
     }
     out.sort();

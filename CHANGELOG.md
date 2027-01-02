@@ -37,6 +37,16 @@ Changes to asd, newest first. Breaking changes say what to change.
 - **A metric check on an SLO that is not set is reported:** `unknown_levels` in `asd check add` and
   `asd plan diff`/`apply`, and a mark on the approval screen. It stays allowed, because an agent may
   plan one before a person sets it.
+- **`asd sync --remote` checks the address first and keeps only one that works.** A `file://`
+  remote is one file; a folder, or a path whose folder does not exist, is refused with
+  `badRemote`. Before, it failed with "failed to open remote (code 14)" and was saved anyway, so
+  every later sync failed. A remote whose first sync fails is not kept, and `--remote` with a new
+  URL replaces the old one instead of being refused.
+- **Added `asd dep remove A --blocks B`.** A link could not be removed, so a clone whose sync was
+  refused because two items waited for each other could not sync again. Removal is logged
+  (`unblocked`) and synced. The refusal names each pair once.
+- **Added `asd import jsonl FILE`,** which restores a complete `asd export` into a project with no
+  work yet, all or nothing: to move between the DoltLite and SQLite builds, or back from a backup.
 - **`asd knowledge status` answers without a bundle:** exit 0 with `"path": null` and
   `"exists": false`, or the configured path with `"exists": false` when the bundle is not in this
   checkout. Learning without a bundle is still refused, with exit 1 instead of 4.
