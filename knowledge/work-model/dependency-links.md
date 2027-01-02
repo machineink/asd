@@ -41,6 +41,8 @@ x-okf-class: asd:DependencyType
 - Stored in the `dep` table as `(from_id, to_id, type)`.
 - A cycle of `blocks` links is rejected (`graph::would_cycle`), including after a sync merge.
 - `asd dep add A --blocks B` makes B wait for A; `--blocked-by` on `new` does the same.
+- `asd dep remove A --blocks B` undoes it, logged as `unblocked`; it is how a clone recovers when
+  sync refuses a merge whose links would make a cycle.
 - A blocker that does not exist holds its item back. [^s1][^s2]
 
 [^s1]: https://github.com/machineink/asd/blob/main/crates/store/src/schema.rs

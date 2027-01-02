@@ -35,10 +35,13 @@ links:
 # Usage
 
 ```bash
-asd sync --remote https://example.com/asd/shop   # once; file:// also works
+asd sync --remote https://example.com/asd/shop   # once; file:///path/shop.asd also works
 asd sync                                         # fetch, merge, push
 asd init --remote URL                            # join a shared project
 ```
+
+A `file://` remote is one file made by the first push; a folder is refused (`badRemote`). A
+remote whose first sync fails is not kept, and a new `--remote` replaces the old one.
 
 # Merge rules
 

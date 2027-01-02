@@ -11,6 +11,7 @@ use std::{
 };
 
 pub fn sync(p: Project, remote: Option<&str>) -> Out {
+    let before = p.store.remote()?;
     let store = match remote {
         Some(url) => {
             // Joining may replace an empty database, so nothing else may hold it open.
@@ -19,7 +20,17 @@ pub fn sync(p: Project, remote: Option<&str>) -> Out {
         }
         None => p.store,
     };
-    let r = store.sync(now(), &p.actor)?;
+    let r = match store.sync(now(), &p.actor) {
+        Ok(r) => r,
+        // A new address that did not work is not kept, or every later sync would fail too.
+        Err(e) if remote.is_some_and(|u| before.as_deref() != Some(u)) => {
+            if let Err(f) = store.set_remote(before.as_deref()) {
+                eprintln!("warning: the remote could not be set back: {f}");
+            }
+            return Err(e.into());
+        }
+        Err(e) => return Err(e.into()),
+    };
     if let Err(e) = store.maintain(64 << 20) {
         eprintln!("warning: housekeeping did not finish: {e}");
     }
@@ -65,6 +76,17 @@ pub fn resolve(p: &Project, id: &str, ours: bool) -> Out {
         format!(
             "Chosen. The next asd sync keeps {} version of {id}.",
             if ours { "our" } else { "their" }
+        )
+    })
+}
+
+/// Restore a complete export into a project with no work, all or nothing.
+pub fn import_jsonl(p: &Project, from: impl BufRead) -> Out {
+    let n = p.store.restore(from)?;
+    p.tidy();
+    emit(&json!({"restored": n}), || {
+        format!(
+            "Restored {n} records. Claims and check approvals stay on the machine they were made on: a person approves the plans here again."
         )
     })
 }

@@ -147,6 +147,15 @@ pub enum DepCmd {
         #[arg(long, value_name = "ID")]
         blocks: String,
     },
+    /// Stop one item waiting for another, such as a link added by mistake or one that makes two
+    /// clones' plans wait for each other.
+    Remove {
+        /// The item it waited for.
+        blocker: String,
+        /// The item that waits.
+        #[arg(long, value_name = "ID")]
+        blocks: String,
+    },
 }
 /// Checks.
 #[derive(Debug, Subcommand)]
@@ -236,6 +245,12 @@ pub enum ConflictCmd {
 pub enum ImportCmd {
     /// Import beads JSONL, from `bd export`. Importing again updates.
     Beads {
+        /// The file, or - for stdin.
+        file: PathBuf,
+    },
+    /// Restore a complete `asd export` into a project with no work yet, all or nothing. This
+    /// moves work between the DoltLite and SQLite builds, or back from a backup.
+    Jsonl {
         /// The file, or - for stdin.
         file: PathBuf,
     },

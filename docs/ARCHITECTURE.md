@@ -124,7 +124,7 @@ With a year of work, each page takes under 0.2 seconds (`crates/ops/tests/perf.r
 
 ## Two engines
 
-DoltLite is a fork of SQLite with the same SQL. Both export the same C symbols, so one binary can hold only one. `crates/store/src/db.rs` is the only file that knows which. All tests except sync run on both, so SQLite stays a working fallback. The file formats differ; `asd export` moves data between them.
+DoltLite is a fork of SQLite with the same SQL. Both export the same C symbols, so one binary can hold only one. `crates/store/src/db.rs` is the only file that knows which. All tests except sync run on both, so SQLite stays a working fallback. The file formats differ; `asd export` and `asd import jsonl` move data between them.
 
 ## Plan files
 

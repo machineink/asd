@@ -215,3 +215,86 @@ fn a_doltlite_project_is_never_called_damaged() {
     });
     assert_eq!(moved.count(), 0);
 }
+#[test]
+#[cfg(feature = "doltlite")]
+fn a_remote_that_cannot_work_is_refused_and_not_kept() {
+    let (d, _, _, _) = planned("true");
+    let folder = d.path().join("folder");
+    std::fs::create_dir(&folder).unwrap();
+    let bad = format!("file://{}", folder.display());
+    assert_eq!(
+        fails(d.path(), &["sync", "--remote", &bad]),
+        (1, "badRemote".into())
+    );
+    let missing = format!("file://{}", d.path().join("no/such/remote").display());
+    assert_eq!(
+        fails(d.path(), &["sync", "--remote", &missing]),
+        (1, "badRemote".into())
+    );
+    // Nothing was kept, so the project is not stuck with it.
+    assert_eq!(fails(d.path(), &["sync"]), (1, "noRemote".into()));
+    // Nor when it fails only once asd tries it.
+    std::fs::write(d.path().join("junk"), "not a database").unwrap();
+    let junk = format!("file://{}", d.path().join("junk").display());
+    assert_ne!(
+        asd(d.path(), &["sync", "--remote", &junk]).status.code(),
+        Some(0)
+    );
+    assert_eq!(fails(d.path(), &["sync"]), (1, "noRemote".into()));
+    let one = format!("file://{}", d.path().join("one").display());
+    ok(d.path(), &["sync", "--remote", &one]);
+    // A new address replaces the old one.
+    let two = format!("file://{}", d.path().join("two").display());
+    assert_eq!(ok(d.path(), &["sync", "--remote", &two])["pushed"], true);
+    assert!(d.path().join("two").is_file());
+}
+#[test]
+#[cfg(feature = "doltlite")]
+fn a_link_that_makes_two_plans_wait_for_each_other_can_be_removed() {
+    let (d, _, g, t) = planned("true");
+    let u = id(&ok(d.path(), &["task", "new", "U", "--parent", &g]));
+    let url = format!("file://{}", d.path().join("remote").display());
+    ok(d.path(), &["sync", "--remote", &url]);
+    let e = tempfile::tempdir().unwrap();
+    git(e.path(), &["init", "-q", "-b", "main"]);
+    ok(e.path(), &["init", "--remote", &url]);
+    ok(d.path(), &["dep", "add", &t, "--blocks", &u]);
+    ok(d.path(), &["sync"]);
+    ok(e.path(), &["dep", "add", &u, "--blocks", &t]);
+    let o = asd(e.path(), &["sync"]);
+    let v = json(&o);
+    assert_eq!(v["error"]["reason"], "wouldBreakPlan");
+    // Each pair is named once.
+    let said = v["error"]["message"].as_str().unwrap();
+    assert_eq!(said.matches("wait for each other").count(), 1, "{said}");
+    ok(e.path(), &["dep", "remove", &u, "--blocks", &t]);
+    ok(e.path(), &["sync"]);
+    assert_eq!(
+        fails(e.path(), &["dep", "remove", &u, "--blocks", &t]),
+        (1, "notFound".into())
+    );
+    assert!(
+        ok(e.path(), &["show", &t])["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["type"] == "unblocked")
+    );
+}
+#[test]
+fn a_complete_export_restores_into_an_empty_project() {
+    let (d, _, _, _) = planned("true");
+    let file = d.path().join("work.jsonl");
+    ok(d.path(), &["export", "--out", file.to_str().unwrap()]);
+    assert_eq!(
+        fails(d.path(), &["import", "jsonl", file.to_str().unwrap()]),
+        (1, "notEmpty".into())
+    );
+    let e = project();
+    let n = ok(e.path(), &["import", "jsonl", file.to_str().unwrap()])["restored"]
+        .as_u64()
+        .unwrap();
+    assert!(n >= 3, "{n}");
+    let here = |p: &std::path::Path| ok(p, &["list"])["items"].clone();
+    assert_eq!(here(d.path()), here(e.path()));
+}
