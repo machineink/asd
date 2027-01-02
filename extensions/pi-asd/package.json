@@ -1,6 +1,6 @@
 {
   "name": "@machineink/pi-asd",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "asd for pi: plan, claim, verify and close work, start each prompt with what matters, and keep going until the goal's checks pass.",
   "license": "Apache-2.0",
   "author": "Machine Ink <hello@machineink.dev>",
