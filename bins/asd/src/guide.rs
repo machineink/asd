@@ -106,7 +106,9 @@ Teach the next agent something that is true, useful again and not obvious from t
   asd learn TASK \"...\"           the same, without closing
 
 The first line is the claim. Write it so that it can be checked. Then commit the files it names, with
-your work. Exit 5 with similarLesson means someone already said it.
+your work. Exit 5 with similarLesson means someone already said it. When a lesson is close to others
+without saying the same, they are listed as `related`: if one says it already, link to it instead
+with `--about`.
 
 A lesson never stops work from closing. If the bundle is locked or missing, the lesson waits on this
 machine and a later command writes it. `asd knowledge status` shows what is waiting.

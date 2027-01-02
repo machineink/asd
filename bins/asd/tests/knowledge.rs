@@ -343,6 +343,33 @@ fn a_secret_is_refused_before_anything_closes() {
     assert_eq!(ok(d.path(), &["show", &t])["state"], "in_progress");
 }
 #[test]
+fn a_lesson_like_others_names_them() {
+    let (d, _, _, t) = knowing("Tokens");
+    let first = ok(
+        d.path(),
+        &["learn", &t, "Reset tokens must be used only once"],
+    );
+    let r = first["lesson"]["ref"].as_str().unwrap().to_string();
+    // Said differently: written, with the close one named, so the agent can link instead.
+    let v = ok(
+        d.path(),
+        &[
+            "learn",
+            &t,
+            "Password reset tokens should only be usable a single time",
+        ],
+    );
+    assert_eq!(v["lesson"]["related"][0]["ref"], r.as_str(), "{v}");
+    // Said the same way, even with other endings: refused.
+    assert_eq!(
+        fails(
+            d.path(),
+            &["learn", &t, "Reset token must be use only once"]
+        ),
+        (5, "similarLesson".into())
+    );
+}
+#[test]
 fn without_a_bundle_it_says_so_before_closing() {
     let (d, _, _, t) = planned("true");
     ok(d.path(), &["claim", &t]);

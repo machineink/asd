@@ -186,13 +186,15 @@ pub fn close(
     let root = root(p)?;
     p.store.item(id)?;
     let l = lesson(p, id, text)?;
-    let similar = Bundle::open(&root)
-        .and_then(|b| b.same_claim(&l.title, now()))
-        .ok()
+    let bundle = Bundle::open(&root).ok();
+    let similar = bundle
+        .as_ref()
+        .and_then(|b| b.same_claim(&l.title, now()).ok())
         .flatten()
         .filter(|f| !f.reference.ends_with(&l.id));
+    let related = nearby(bundle.as_ref(), &l);
     let item = with(p, &l, &root, finish)?;
-    let (lesson, t) = report(p, &l, similar.as_ref())?;
+    let (lesson, t) = report(p, &l, similar.as_ref(), &related)?;
     p.tidy();
     let mut v = item_json(&item);
     v["lesson"] = lesson;
@@ -254,7 +256,7 @@ pub fn accept(
         .store
         .outbox_release(&l.id)
         .map_err(Fail::from)
-        .and_then(|()| report(p, &l, None))
+        .and_then(|()| report(p, &l, None, &[]))
         .ok();
     p.tidy();
     Ok((item, said))
@@ -320,16 +322,38 @@ fn summary(p: &Project, id: &str) -> Result<Option<(Lesson, PathBuf)>, Fail> {
 }
 
 /// Send, and say what happened to this one.
+/// Lessons close to this one, other than itself. Best effort: a bundle that cannot be read
+/// does not stop learning.
+fn nearby(b: Option<&Bundle>, l: &Lesson) -> Vec<asd_knowledge::Found> {
+    let mut v = b
+        .and_then(|b| b.related(&l.title, now()).ok())
+        .unwrap_or_default();
+    v.retain(|f| !f.reference.ends_with(&l.id));
+    v
+}
 fn report(
     p: &Project,
     l: &Lesson,
     similar: Option<&asd_knowledge::Found>,
+    related: &[asd_knowledge::Found],
 ) -> Result<(Value, String), Fail> {
     let sent = send(&p.store);
     let near = |v: &mut Value, t: &mut String| {
         if let Some(f) = similar {
             v["similar"] = json!({"ref": f.reference, "title": f.title});
             *t += &format!("\nIt is much like {}: {}", f.reference, line(&f.title));
+        }
+        // Close, but not the same: worth a look, to link to one instead of repeating it.
+        if !related.is_empty() {
+            v["related"] = json!(
+                related
+                    .iter()
+                    .map(|f| json!({"ref": f.reference, "title": f.title}))
+                    .collect::<Vec<_>>()
+            );
+            for f in related {
+                *t += &format!("\nRelated: {} {}", f.reference, line(&f.title));
+            }
         }
     };
     if let Some(s) = sent.iter().find(|s| s.id == l.id) {
@@ -397,7 +421,8 @@ pub fn learn(p: &Project, id: &str, x: Learn) -> Out {
     }
     p.store
         .outbox_put(&pending(&l, &root, &p.actor, false), now())?;
-    let (v, t) = report(p, &l, None)?;
+    let related = nearby(Bundle::open(&root).ok().as_ref(), &l);
+    let (v, t) = report(p, &l, None, &related)?;
     p.tidy();
     emit(&json!({"item": id, "title": l.title, "lesson": v}), || t)
 }

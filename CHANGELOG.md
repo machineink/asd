@@ -47,6 +47,10 @@ Changes to asd, newest first. Breaking changes say what to change.
   (`unblocked`) and synced. The refusal names each pair once.
 - **Added `asd import jsonl FILE`,** which restores a complete `asd export` into a project with no
   work yet, all or nothing: to move between the DoltLite and SQLite builds, or back from a backup.
+- **Lessons close to others name them.** `asd learn` and `close --learned` return `related`: up to
+  three lessons that say something close without saying the same, so an agent can link to one
+  instead of repeating it. The same-claim check compares word stems, so "token" and "tokens", or
+  "use" and "used", count as the same word.
 - **`asd knowledge status` answers without a bundle:** exit 0 with `"path": null` and
   `"exists": false`, or the configured path with `"exists": false` when the bundle is not in this
   checkout. Learning without a bundle is still refused, with exit 1 instead of 4.

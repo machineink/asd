@@ -108,12 +108,28 @@ fn add_lines(path: &Path, lines: &[&str]) -> Result<bool> {
     Ok(true)
 }
 
+/// The words of a claim, cut to their stems, so that "tokens", "used" and "usable" meet
+/// "token" and "use".
 fn words(s: &str) -> HashSet<String> {
     s.split(|c: char| !c.is_alphanumeric())
         .filter(|w| w.len() > 1)
-        .map(str::to_lowercase)
+        .map(|w| stem(&w.to_lowercase()))
         .collect()
 }
+fn stem(w: &str) -> String {
+    for end in ["ing", "able", "ible", "ed", "es", "s", "e"] {
+        if let Some(rest) = w.strip_suffix(end)
+            && rest.chars().count() >= 2
+        {
+            return rest.into();
+        }
+    }
+    w.into()
+}
+/// Below this, a lesson says something else. At or above it, it says the same thing.
+const SAME: f64 = 0.6;
+/// Close enough to name, so an agent can link to it instead of repeating it.
+const NEAR: f64 = 0.3;
 
 impl Bundle {
     /// Create a bundle, or adopt one that is already there.
@@ -200,6 +216,16 @@ impl Bundle {
 
     /// A current lesson that makes nearly the same claim.
     pub fn same_claim(&self, title: &str, now: i64) -> Result<Option<Found>> {
+        Ok(self.lessons_like(title, SAME, now)?.into_iter().next())
+    }
+    /// Lessons that say something close to `title` without saying the same, closest first.
+    pub fn related(&self, title: &str, now: i64) -> Result<Vec<Found>> {
+        let mut v = self.lessons_like(title, NEAR, now)?;
+        v.retain(|f| f.score < SAME);
+        v.truncate(3);
+        Ok(v)
+    }
+    fn lessons_like(&self, title: &str, at_least: f64, now: i64) -> Result<Vec<Found>> {
         let s = self.store("process:asd")?;
         let b = s.bundle()?;
         let new = words(title);
@@ -208,15 +234,19 @@ impl Bundle {
             let both = new.intersection(&old).count() as f64;
             both / new.union(&old).count().max(1) as f64
         };
-        let best = b
+        let mut all: Vec<_> = b
             .concepts
             .iter()
             .filter(|c| c.frontmatter.is_current())
             .filter(|c| self.class(c).as_deref() == Some("Lesson"))
             .map(|c| (overlap(c), c))
-            .filter(|(o, _)| *o >= 0.6)
-            .max_by(|a, b| a.0.total_cmp(&b.0));
-        Ok(best.map(|(o, c)| self.found(&s.namespace(), c, o, instant(now))))
+            .filter(|(o, _)| *o >= at_least)
+            .collect();
+        all.sort_by(|a, b| b.0.total_cmp(&a.0));
+        Ok(all
+            .into_iter()
+            .map(|(o, c)| self.found(&s.namespace(), c, o, instant(now)))
+            .collect())
     }
 
     /// Write it once. An earlier attempt that got as far as the file counts.
