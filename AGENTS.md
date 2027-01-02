@@ -29,7 +29,7 @@ If something is missing:
 | What you see | What to do |
 |---|---|
 | `asd: command not found` | Tell the person. The README says how to install it. Do only what they asked for. |
-| `noProject` | Run `asd init`. It is safe to repeat. |
+| `noProject` (exit 1) | Run `asd init`. It is safe to repeat. |
 | Nothing is ready | Say so. `asd status` shows what needs a person. Do not start planned work without a claim. |
 
 If the person asks for something that is not in asd, do it. You do not need a plan for a small fix.

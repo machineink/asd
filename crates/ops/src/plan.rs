@@ -110,9 +110,10 @@ pub fn command_check(s: &str, expect: i32, timeout: &str) -> Result<CheckSpec, F
 /// A bundle in this repository. The path is refused here if it could never stay inside.
 pub fn knowledge_check(path: &str) -> Result<CheckSpec, Fail> {
     if !project::stays(path.as_ref()) {
-        return Err(Fail::rule(format!(
-            "{path:?} must be a folder inside this repository"
-        )));
+        return Err(Fail::rule_as(
+            "outsideRepo",
+            format!("{path:?} must be a folder inside this repository"),
+        ));
     }
     Ok(CheckSpec::Knowledge(KnowledgeSpec {
         knowledge: path.trim_end_matches('/').into(),
@@ -342,10 +343,13 @@ pub fn export(p: &Project, id: &str, file: Option<&Path>, format: Format) -> Out
     let tree: Vec<Item> = p.store.subtree(id)?;
     let root = &tree[0];
     if root.state.is_done() {
-        return Err(Fail::rule(format!("{id} is already finished")));
+        return Err(Fail::rule_as(
+            "alreadyDone",
+            format!("{id} is already finished"),
+        ));
     }
     if root.kind == Kind::Bug {
-        return Err(Fail::rule("bugs are reported, not planned"));
+        return Err(Fail::rule_as("wrongKind", "bugs are reported, not planned"));
     }
     // Keep the names it was created with. Work made without a manifest uses its IDs.
     let plan = p.store.plan_key(id)?.map_or(id.to_string(), |k| k.0);

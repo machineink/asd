@@ -42,10 +42,13 @@ pub fn claim(p: &Project, id: Option<&str>, ttl_arg: Option<&str>) -> Out {
     if let Some(id) = id {
         let i = p.store.item(id)?;
         if !i.kind.claimable() {
-            return Err(Fail::rule(format!(
-                "{id} is a {}; claim a task or bug under it",
-                i.kind.as_str()
-            )));
+            return Err(Fail::rule_as(
+                "wrongKind",
+                format!(
+                    "{id} is a {}; claim a task or bug under it",
+                    i.kind.as_str()
+                ),
+            ));
         }
     }
     let going = levels::going(p, t)?;
@@ -190,11 +193,13 @@ fn finish(
             });
         }
         Kind::Mission | Kind::Campaign => {
-            return Err(
-                Fail::rule(format!("a {} is accepted by a person", i.kind.as_str())).hint(format!(
-                    "when its goals are met, a person runs asd accept {id}"
-                )),
-            );
+            return Err(Fail::rule_as(
+                "personOnly",
+                format!("a {} is accepted by a person", i.kind.as_str()),
+            )
+            .hint(format!(
+                "when its goals are met, a person runs asd accept {id}"
+            )));
         }
         Kind::Bug if evidence.is_none_or(|e| e.trim().is_empty()) => {
             return Err(Fail::usage(
@@ -207,7 +212,10 @@ fn finish(
     let data = json!({"evidence": evidence, "head": tree.head, "dirty": tree.dirty});
     let t = match token(p, id, given) {
         Err(f) if f.reason == "claimLost" && i.state.is_done() => {
-            return Err(Fail::rule(format!("{id} is already {}", i.state.as_str())));
+            return Err(Fail::rule_as(
+                "alreadyDone",
+                format!("{id} is already {}", i.state.as_str()),
+            ));
         }
         r => r?,
     };

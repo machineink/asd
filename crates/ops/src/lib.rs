@@ -148,6 +148,10 @@ impl Fail {
     pub fn rule(message: impl Into<String>) -> Self {
         Self::new(exit::VALIDATION, "validationError", message)
     }
+    /// A broken rule with its own reason, for one that a program may want to act on.
+    pub fn rule_as(reason: &'static str, message: impl Into<String>) -> Self {
+        Self::new(exit::VALIDATION, reason, message)
+    }
     pub fn io(message: impl Into<String>) -> Self {
         Self::new(exit::IO, "ioError", message)
     }
@@ -156,7 +160,17 @@ impl Fail {
         self
     }
     /// Its kind and code, as in akb.
+    /// The kind, and an HTTP status for it. A missing thing is 404 and a busy one 503, the same
+    /// on the command line and from asd-server.
     pub fn kind(&self) -> (&'static str, u16) {
+        let (kind, code) = self.kind_of_exit();
+        match self.reason {
+            "notFound" | "noProject" => (kind, 404),
+            "busy" => (kind, 503),
+            _ => (kind, code),
+        }
+    }
+    fn kind_of_exit(&self) -> (&'static str, u16) {
         match self.exit {
             exit::VALIDATION => ("validation", 400),
             exit::IO => ("io", 500),
@@ -196,7 +210,7 @@ impl From<StoreError> for Fail {
             }
             StoreError::NotFound(_) => Fail::new(exit::VALIDATION, "notFound", m),
             StoreError::Illegal(_) => Fail::new(exit::VALIDATION, "illegalState", m),
-            StoreError::Rule(_) => Fail::rule(m),
+            StoreError::Rule(reason, _) => Fail::new(exit::VALIDATION, reason, m),
             StoreError::PersonOnly(_) => Fail::new(exit::VALIDATION, "personOnly", m)
                 .hint("ask a person to do this in a terminal"),
             StoreError::Secret { .. } => Fail::new(exit::VALIDATION, "secretFound", m)
@@ -217,7 +231,7 @@ impl From<KnowledgeError> for Fail {
     fn from(e: KnowledgeError) -> Self {
         use asd_knowledge::Kind as K;
         match e.kind {
-            K::Missing => Fail::new(exit::USAGE, "noKnowledge", e.message)
+            K::Missing => Fail::new(exit::VALIDATION, "noKnowledge", e.message)
                 .hint("create or adopt a bundle with asd knowledge init"),
             K::Busy => Fail::new(exit::IO, "busy", e.message)
                 .hint("another process is writing to the bundle; try the same command again"),

@@ -384,9 +384,15 @@ fn errors_say_what_is_wrong() {
         let r = site.get(path);
         assert_eq!(r.status, 404, "{path}");
         assert_eq!(r.json()["error"]["reason"], "notFound");
+        // The body says what the status line says.
+        assert_eq!(r.json()["error"]["code"], 404, "{path}");
     }
     let t = add(&site.store(), Kind::Bug, None, "b");
-    assert_eq!(site.get(&format!("/api/v1/missions/{t}")).status, 400);
+    let r = site.get(&format!("/api/v1/missions/{t}"));
+    assert_eq!(
+        (r.status, r.json()["error"]["reason"].clone()),
+        (400, "wrongKind".into())
+    );
     for path in [
         "/assets/nope.js",
         "/favicon.ico",

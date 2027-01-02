@@ -165,6 +165,8 @@ asd setup claude-code       # prints each file and what to add to it
 | `5` | Conflict: the claim is not yours, or sync needs a decision |
 | `6` | A check ran and did not pass |
 
+Branch on the exit code or `reason`, never on `message`. A missing project is `noProject` with exit 1. `asd guide errors` lists the reasons to act on. `code` is the HTTP status for the same answer, as `asd-server` sends it: 404 when something is not found.
+
 ## Knowledge
 
 A project can keep what it knows in an [akb](https://github.com/machineink/akb) bundle: Markdown files in the repository, reviewed like code. `asd knowledge init` creates one, or uses the one that is there.

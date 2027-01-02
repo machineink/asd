@@ -155,6 +155,25 @@ or `reason`, never on `message`. Follow `hint`.
 
 Repeating a failed command unchanged helps only with busy.
 For exit 5, see `asd guide claims`, or `asd guide sharing` for syncConflict.
+
+Reasons to act on (exit 1 unless shown):
+  noProject        no project here: `asd init`
+  notFound         no such item, check or level: check the ID
+  wrongKind        the command is for another kind of item: see the message
+  alreadyDone      it is closed or cancelled already
+  parentDone       what it sits under is finished: reopen that first
+  openWork         something under it is not finished yet
+  nothingFinished  nothing under it was finished, so it cannot be accepted
+  noChecks, noRequiredCheck, checksNotMet, checkChanged   about a goal's checks: `asd guide checks`
+  checkNotApproved a person must run `asd approve` on this machine
+  personOnly, personNeedsTerminal   tell the person the command, and why
+  wouldCycle       the two items would wait for each other
+  wouldBreakPlan   a sync would break the plan; nothing changed: `asd guide sharing`
+  needsDoltLite, noRemote, otherProject, remoteBusy (retry)   about sharing
+  noKnowledge      no bundle: `asd knowledge init`
+  outsideRepo      a path must stay inside the repository
+  secretFound      remove the secret; say where it is kept instead
+  validationError  what was given is not valid: read the message
 ",
     ),
     (

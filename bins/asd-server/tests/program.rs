@@ -46,7 +46,7 @@ fn it_refuses_what_it_cannot_do() {
     assert_eq!(run(&["--version"], d.path()).status.code(), Some(0));
     let empty = tempfile::tempdir().unwrap();
     let o = run(&[], empty.path());
-    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(o.status.code(), Some(1));
     let said = String::from_utf8(o.stderr).unwrap();
     assert!(said.contains("asd init"), "{said}");
 }

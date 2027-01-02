@@ -145,9 +145,10 @@ pub fn find_dir(start: &Path) -> Result<(PathBuf, PathBuf), Fail> {
     let dir = home.map(|h| h.join(".asd"));
     match dir.filter(|d| d.join("config.toml").is_file()) {
         Some(d) => Ok((d, top)),
-        None => {
-            Err(Fail::new(exit::IO, "noProject", "no asd project here").hint("run asd init first"))
-        }
+        None => Err(
+            Fail::new(exit::VALIDATION, "noProject", "no asd project here")
+                .hint("run asd init first"),
+        ),
     }
 }
 
@@ -167,10 +168,10 @@ pub fn stays(path: &Path) -> bool {
 /// outside it.
 pub fn inside(top: &Path, path: &Path) -> Result<PathBuf, Fail> {
     let bad = || {
-        Fail::rule(format!(
-            "{} must be a folder inside this repository",
-            path.display()
-        ))
+        Fail::rule_as(
+            "outsideRepo",
+            format!("{} must be a folder inside this repository", path.display()),
+        )
     };
     if !stays(path) {
         return Err(bad());

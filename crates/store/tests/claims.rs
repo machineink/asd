@@ -210,7 +210,7 @@ fn a_blocker_added_after_listing_stops_a_claim() {
     assert!(s.claim(Some(&t[1]), "agent:a", 10, 50).unwrap().is_none());
     assert!(matches!(
         s.add_block(&t[1], &t[0], 5, "a"),
-        Err(StoreError::Rule(_))
+        Err(StoreError::Rule("wouldCycle", _))
     ));
     assert_eq!(ids(&s.ready(10).unwrap()), [t[0].as_str()]);
     assert!(
@@ -252,7 +252,7 @@ fn held_work_cannot_be_moved_around_its_holder() {
     ] {
         assert!(matches!(
             s.act(&t, a, 20, "human:t", &json!({})),
-            Err(StoreError::Rule(_))
+            Err(StoreError::Rule(..))
         ));
     }
     assert!(matches!(

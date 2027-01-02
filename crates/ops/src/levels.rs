@@ -292,7 +292,11 @@ pub fn changes(p: &Project, f: &File) -> Result<Vec<Change>, Fail> {
     {
         if other {
             let hint = format!("use another ID, or asd levels remove {id} first");
-            return Err(Fail::rule(format!("{id} is already the other kind of level")).hint(hint));
+            return Err(Fail::rule_as(
+                "wrongKind",
+                format!("{id} is already the other kind of level"),
+            )
+            .hint(hint));
         }
     }
     let filters = f.slo.iter().map(|s| (&s.id, &s.filter));
@@ -300,10 +304,13 @@ pub fn changes(p: &Project, f: &File) -> Result<Vec<Change>, Fail> {
         if let Some(u) = &filter.under {
             let kind = p.store.item(u)?.kind;
             if !matches!(kind, Kind::Campaign | Kind::Mission) {
-                return Err(Fail::rule(format!(
-                    "{id}: under must be a campaign or mission, and {u} is a {}",
-                    kind.as_str()
-                )));
+                return Err(Fail::rule_as(
+                    "wrongKind",
+                    format!(
+                        "{id}: under must be a campaign or mission, and {u} is a {}",
+                        kind.as_str()
+                    ),
+                ));
             }
         }
     }
@@ -348,9 +355,10 @@ pub fn removal(p: &Project, id: &str) -> Result<Change, Fail> {
     } else if let Some(s) = have.sla(id) {
         ("sla", for_whom(s))
     } else if have.unreadable.contains(id) {
-        return Err(Fail::rule(format!(
-            "{id} was set by a newer asd; use that one"
-        )));
+        return Err(Fail::rule_as(
+            "newerData",
+            format!("{id} was set by a newer asd; use that one"),
+        ));
     } else {
         return Err(StoreError::NotFound(format!("service level {id}")).into());
     };

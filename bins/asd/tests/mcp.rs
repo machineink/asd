@@ -147,7 +147,7 @@ fn it_starts_only_for_agents_with_a_project() {
     assert_eq!(start(d.path(), "human:Jane"), (4, "usageError".into()));
     assert_eq!(start(d.path(), "nobody"), (4, "usageError".into()));
     let empty = tempfile::tempdir().unwrap();
-    assert_eq!(start(empty.path(), "agent:a"), (2, "noProject".into()));
+    assert_eq!(start(empty.path(), "agent:a"), (1, "noProject".into()));
 }
 #[test]
 fn an_agent_can_plan_work_and_finish() {

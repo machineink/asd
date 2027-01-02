@@ -171,11 +171,8 @@ fn hex(b: &[u8]) -> String {
 }
 
 fn failed(f: &Fail) -> Response {
-    let status = match f.reason {
-        "notFound" => StatusCode::NOT_FOUND,
-        "busy" => StatusCode::SERVICE_UNAVAILABLE,
-        _ => StatusCode::from_u16(f.kind().1).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
-    };
+    // The envelope's code is the HTTP status, so the body and the answer agree.
+    let status = StatusCode::from_u16(f.kind().1).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     (status, Json(f.envelope())).into_response()
 }
 

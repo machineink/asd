@@ -157,7 +157,7 @@ fn a_merge_that_would_create_a_cycle_is_refused() {
     a.sync(5, "a").unwrap();
     let e = b.sync(6, "b").unwrap_err();
     assert!(
-        matches!(&e, StoreError::Rule(m) if m.contains("wait for each other")),
+        matches!(&e, StoreError::Rule("wouldBreakPlan", m) if m.contains("wait for each other")),
         "{e}"
     );
     assert_eq!(

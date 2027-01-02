@@ -45,7 +45,7 @@ fn an_export_restores_exactly() {
     s2.export(&mut b).unwrap();
     assert_eq!(a, b);
     assert!(
-        matches!(s2.restore(&a[..]), Err(StoreError::Rule(_))),
+        matches!(s2.restore(&a[..]), Err(StoreError::Rule("notEmpty", _))),
         "only into an empty project"
     );
 }
