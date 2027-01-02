@@ -217,6 +217,20 @@ fn late_work_comes_first_and_says_why() {
 }
 
 #[test]
+fn a_check_on_a_level_that_is_not_set_says_so() {
+    let (d, _, g, _) = planned("true");
+    let added = ok(
+        d.path(),
+        &["check", "add", &g, "--metric", "nope", "--optional"],
+    );
+    assert_eq!(added["unknown_levels"], serde_json::json!(["nope"]));
+    let known = ok(
+        d.path(),
+        &["check", "add", &g, "--command", "true", "--optional"],
+    );
+    assert_eq!(known["unknown_levels"], serde_json::json!([]));
+}
+#[test]
 fn a_goal_can_require_a_target() {
     let d = project();
     let p = d.path();
@@ -235,6 +249,8 @@ checks = [{ metric = "fast-fix" }]
     git(p, &["add", "."]);
     git(p, &["commit", "-qm", "plan"]);
     let v = ok(p, &["plan", "apply", "plan.toml"]);
+    // It may be planned before a person sets it, but every step says it is not there yet.
+    assert_eq!(v["unknown_levels"], serde_json::json!(["fast-fix"]));
     let of = |k: &str| {
         let all = v["items"].as_array().unwrap();
         id(all.iter().find(|i| i["key"] == k).unwrap())
@@ -247,6 +263,7 @@ checks = [{ metric = "fast-fix" }]
         s.contains("checks that the service level fast-fix is not missed"),
         "{s}"
     );
+    assert!(s.contains("no SLO with this ID is set yet"), "{s}");
 
     let o = asd(p, &["check", "run", &g]);
     assert_eq!(o.status.code(), Some(6));

@@ -462,7 +462,32 @@ fn a_manual_check_needs_a_person() {
         "personNeedsTerminal"
     );
     assert!(person(d.path(), &["check", "pass", &g, &c], &c).contains("Recorded"));
+    // A person's answer is not undone by an unrelated commit.
+    std::fs::write(d.path().join("other.txt"), "x").unwrap();
+    git(d.path(), &["add", "other.txt"]);
+    git(d.path(), &["commit", "-qm", "unrelated"]);
+    assert_eq!(
+        ok(d.path(), &["check", "list", &g])["checks"][0]["state"],
+        "passed"
+    );
     ok(d.path(), &["close", &g]);
+}
+#[test]
+fn what_cannot_be_approved_is_refused_before_asking() {
+    let d = project();
+    let m = id(&ok(d.path(), &["mission", "new", "M"]));
+    ok(
+        d.path(),
+        &["goal", "new", "Proved", "--parent", &m, "--check", "true"],
+    );
+    let g = id(&ok(d.path(), &["goal", "new", "Unproved", "--parent", &m]));
+    let said = person(d.path(), &["approve", &m], &m);
+    assert!(said.contains(&format!("{g} cannot be approved")), "{said}");
+    assert!(
+        !said.contains("to confirm"),
+        "asked before refusing: {said}"
+    );
+    assert_eq!(ok(d.path(), &["show", &m])["state"], "draft");
 }
 #[test]
 fn work_keeps_the_order_it_was_written_in() {

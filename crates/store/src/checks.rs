@@ -66,6 +66,10 @@ fn judge(def: &CheckDef, last: Option<&RunRecord>, now: &Tree) -> CheckState {
     };
     if r.outcome != "passed" {
         CheckState::Failed
+    } else if matches!(def.spec, CheckSpec::Manual(_)) {
+        // A person's answer is not re-run by a new commit. It holds until the question changes,
+        // which gives the check a new hash.
+        CheckState::Passed
     } else if r.tree.head.is_none() || r.tree.head != now.head {
         CheckState::Stale
     } else if r.tree.dirty || now.dirty {

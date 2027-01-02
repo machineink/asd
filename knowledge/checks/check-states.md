@@ -30,7 +30,7 @@ x-okf-class: asd:CheckState
 |---|---|
 | `passed` | Latest run of this exact definition passed on the current commit, clean before and now |
 | `failed` | Latest run did not pass (failed or timed out) |
-| `stale` | Passed on another commit, or with no commit |
+| `stale` | Passed on another commit, or with no commit (never for a manual check a person answered) |
 | `preliminary` | Passed, but with uncommitted changes then or now |
 | `not_run` | This definition (hash) has never run |
 
